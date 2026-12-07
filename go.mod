@@ -1,6 +1,6 @@
 module github.com/Elchi-dev/hidekobot
 
-go 1.27.0
+go 1.27.4
 
 require modernc.org/sqlite v1.64.0
 
