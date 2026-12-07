@@ -1,0 +1,398 @@
+// Package store keeps HidekoBot's data in one SQLite file.
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"embed"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+type Store struct{ db *sql.DB }
+
+var ErrNotFound = errors.New("not found")
+
+// Open opens (and creates) the database in dir and applies pending migrations.
+func Open(ctx context.Context, dir string) (*Store, error) {
+	dsn := "file:" + filepath.Join(dir, "hidekobot.db") + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)"
+	return open(ctx, dsn)
+}
+
+// OpenMemory opens a private in-memory database, for tests.
+func OpenMemory(ctx context.Context) (*Store, error) {
+	return open(ctx, "file::memory:?_pragma=foreign_keys(1)")
+}
+
+func open(ctx context.Context, dsn string) (*Store, error) {
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1) // one writer; SQLite serialises anyway and this keeps memory databases whole
+	s := &Store{db: db}
+	if err := s.migrate(ctx); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
+
+func (s *Store) migrate(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)`); err != nil {
+		return err
+	}
+	entries, err := migrations.ReadDir("migrations")
+	if err != nil {
+		return err
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	for _, e := range entries {
+		v, err := strconv.Atoi(strings.SplitN(e.Name(), "_", 2)[0])
+		if err != nil {
+			return fmt.Errorf("migration %s: name must start with a number", e.Name())
+		}
+		var n int
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM schema_migrations WHERE version = ?`, v).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		body, err := migrations.ReadFile("migrations/" + e.Name())
+		if err != nil {
+			return err
+		}
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, string(body)); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("migration %s: %w", e.Name(), err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`, v, time.Now().Unix()); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+/* ---------- users and sessions ---------- */
+
+type User struct {
+	ID, Login, Display, Avatar string
+}
+
+func (s *Store) UpsertUser(ctx context.Context, u User) error {
+	now := time.Now().Unix()
+	_, err := s.db.ExecContext(ctx, `INSERT INTO users (id, login, display, avatar, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET login = excluded.login, display = excluded.display, avatar = excluded.avatar, seen_at = excluded.seen_at`,
+		u.ID, strings.ToLower(u.Login), u.Display, u.Avatar, now, now)
+	return err
+}
+
+func (s *Store) User(ctx context.Context, id string) (User, error) {
+	var u User
+	err := s.db.QueryRowContext(ctx, `SELECT id, login, display, avatar FROM users WHERE id = ?`, id).Scan(&u.ID, &u.Login, &u.Display, &u.Avatar)
+	if errors.Is(err, sql.ErrNoRows) {
+		return u, ErrNotFound
+	}
+	return u, err
+}
+
+func digest(token string) []byte { h := sha256.Sum256([]byte(token)); return h[:] }
+
+// CreateSession stores a session for token (the cookie value) valid for ttl.
+func (s *Store) CreateSession(ctx context.Context, token, userID, agent string, ttl time.Duration) error {
+	now := time.Now()
+	if len(agent) > 200 {
+		agent = agent[:200]
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (hash, user_id, created_at, expires_at, agent) VALUES (?, ?, ?, ?, ?)`,
+		digest(token), userID, now.Unix(), now.Add(ttl).Unix(), agent)
+	return err
+}
+
+// Session returns the user of a live session and slides its expiry forward when it is older than a day.
+func (s *Store) Session(ctx context.Context, token string, ttl time.Duration) (User, error) {
+	var u User
+	var exp int64
+	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.login, u.display, u.avatar, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ?`, digest(token)).
+		Scan(&u.ID, &u.Login, &u.Display, &u.Avatar, &exp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return u, ErrNotFound
+	}
+	if err != nil {
+		return u, err
+	}
+	now := time.Now()
+	if exp <= now.Unix() {
+		s.DeleteSession(ctx, token)
+		return User{}, ErrNotFound
+	}
+	if want := now.Add(ttl).Unix(); want-exp > 86400 {
+		s.db.ExecContext(ctx, `UPDATE sessions SET expires_at = ? WHERE hash = ?`, want, digest(token))
+	}
+	return u, nil
+}
+
+func (s *Store) DeleteSession(ctx context.Context, token string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE hash = ?`, digest(token))
+	return err
+}
+
+func (s *Store) DeleteUserSessions(ctx context.Context, userID string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
+	return err
+}
+
+func (s *Store) PurgeSessions(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, time.Now().Unix())
+	return err
+}
+
+/* ---------- access ---------- */
+
+// BindOwner records the user id for a configured owner login on first sign-in.
+// It reports whether userID is that owner (bound now or before).
+func (s *Store) BindOwner(ctx context.Context, login, userID string) (bool, error) {
+	login = strings.ToLower(login)
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO owners (login, user_id) VALUES (?, ?) ON CONFLICT (login) DO UPDATE SET user_id = coalesce(owners.user_id, excluded.user_id)`, login, userID); err != nil {
+		return false, err
+	}
+	var bound string
+	if err := s.db.QueryRowContext(ctx, `SELECT user_id FROM owners WHERE login = ?`, login).Scan(&bound); err != nil {
+		return false, err
+	}
+	return bound == userID, nil
+}
+
+// IsOwnerID reports whether userID is bound to an owner login that is still configured.
+func (s *Store) IsOwnerID(ctx context.Context, userID string, configured []string) (bool, error) {
+	if len(configured) == 0 {
+		return false, nil
+	}
+	q := `SELECT count(*) FROM owners WHERE user_id = ? AND login IN (?` + strings.Repeat(",?", len(configured)-1) + `)`
+	args := []any{userID}
+	for _, c := range configured {
+		args = append(args, c)
+	}
+	var n int
+	err := s.db.QueryRowContext(ctx, q, args...).Scan(&n)
+	return n > 0, err
+}
+
+type Owner struct{ Login, UserID string }
+
+func (s *Store) Owners(ctx context.Context) ([]Owner, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT login, coalesce(user_id, '') FROM owners ORDER BY login`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Owner
+	for rows.Next() {
+		var o Owner
+		if err := rows.Scan(&o.Login, &o.UserID); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+type Moderator struct{ UserID, Login, Display string }
+
+func (s *Store) IsModerator(ctx context.Context, userID string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM moderators WHERE user_id = ?`, userID).Scan(&n)
+	return n > 0, err
+}
+
+// ReplaceModerators sets the moderator list and returns the user ids that lost the role.
+func (s *Store) ReplaceModerators(ctx context.Context, mods []Moderator) ([]string, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	keep := map[string]bool{}
+	for _, m := range mods {
+		keep[m.UserID] = true
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT user_id FROM moderators`)
+	if err != nil {
+		return nil, err
+	}
+	var gone []string
+	for rows.Next() {
+		var id string
+		rows.Scan(&id)
+		if !keep[id] {
+			gone = append(gone, id)
+		}
+	}
+	rows.Close()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM moderators`); err != nil {
+		return nil, err
+	}
+	now := time.Now().Unix()
+	for _, m := range mods {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO moderators (user_id, login, display, synced_at) VALUES (?, ?, ?, ?)`, m.UserID, strings.ToLower(m.Login), m.Display, now); err != nil {
+			return nil, err
+		}
+	}
+	return gone, tx.Commit()
+}
+
+func (s *Store) Moderators(ctx context.Context) ([]Moderator, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT user_id, login, display FROM moderators ORDER BY lower(display)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Moderator
+	for rows.Next() {
+		var m Moderator
+		if err := rows.Scan(&m.UserID, &m.Login, &m.Display); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+/* ---------- Twitch tokens (sealed by the caller) ---------- */
+
+type Token struct {
+	Kind, UserID, Login, Scopes string
+	Access, Refresh             []byte
+	ExpiresAt, UpdatedAt        time.Time
+}
+
+func (s *Store) SaveToken(ctx context.Context, t Token) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO twitch_tokens (kind, user_id, login, scopes, access, refresh, expires_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (kind) DO UPDATE SET user_id = excluded.user_id, login = excluded.login, scopes = excluded.scopes, access = excluded.access, refresh = excluded.refresh, expires_at = excluded.expires_at, updated_at = excluded.updated_at`,
+		t.Kind, t.UserID, strings.ToLower(t.Login), t.Scopes, t.Access, t.Refresh, t.ExpiresAt.Unix(), time.Now().Unix())
+	return err
+}
+
+func (s *Store) Token(ctx context.Context, kind string) (Token, error) {
+	var t Token
+	var exp, upd int64
+	err := s.db.QueryRowContext(ctx, `SELECT kind, user_id, login, scopes, access, refresh, expires_at, updated_at FROM twitch_tokens WHERE kind = ?`, kind).
+		Scan(&t.Kind, &t.UserID, &t.Login, &t.Scopes, &t.Access, &t.Refresh, &exp, &upd)
+	if errors.Is(err, sql.ErrNoRows) {
+		return t, ErrNotFound
+	}
+	t.ExpiresAt, t.UpdatedAt = time.Unix(exp, 0), time.Unix(upd, 0)
+	return t, err
+}
+
+func (s *Store) DeleteToken(ctx context.Context, kind string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM twitch_tokens WHERE kind = ?`, kind)
+	return err
+}
+
+/* ---------- public data ---------- */
+
+type Command struct {
+	Name, Kind, Summary, Response, Example, Level string
+	Cooldown                                      int
+	Builtin, Enabled                              bool
+}
+
+func (s *Store) Commands(ctx context.Context, onlyEnabled bool) ([]Command, error) {
+	q := `SELECT name, kind, summary, response, example, level, cooldown_s, builtin, enabled FROM commands`
+	if onlyEnabled {
+		q += ` WHERE enabled = 1`
+	}
+	q += ` ORDER BY sort, name`
+	rows, err := s.db.QueryContext(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Command
+	for rows.Next() {
+		var c Command
+		if err := rows.Scan(&c.Name, &c.Kind, &c.Summary, &c.Response, &c.Example, &c.Level, &c.Cooldown, &c.Builtin, &c.Enabled); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+type Rank struct {
+	Pos     int    `json:"pos"`
+	UserID  string `json:"id"`
+	Display string `json:"name"`
+	Tokens  int64  `json:"tokens"`
+}
+
+// Leaderboard returns the top n visible viewers with tokens.
+func (s *Store) Leaderboard(ctx context.Context, n int) ([]Rank, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT user_id, display, tokens FROM viewers WHERE hidden = 0 AND tokens > 0 ORDER BY tokens DESC, lower(display) LIMIT ?`, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Rank{}
+	for rows.Next() {
+		r := Rank{Pos: len(out) + 1}
+		if err := rows.Scan(&r.UserID, &r.Display, &r.Tokens); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// AddTokens credits (or with a negative amount debits, never below zero) a viewer.
+func (s *Store) AddTokens(ctx context.Context, userID, login, display string, amount int64) (int64, error) {
+	now := time.Now().Unix()
+	var bal int64
+	err := s.db.QueryRowContext(ctx, `INSERT INTO viewers (user_id, login, display, tokens, updated_at) VALUES (?, ?, ?, max(?, 0), ?)
+		ON CONFLICT (user_id) DO UPDATE SET login = excluded.login, display = excluded.display, tokens = max(viewers.tokens + ?, 0), updated_at = excluded.updated_at
+		RETURNING tokens`, userID, strings.ToLower(login), display, amount, now, amount).Scan(&bal)
+	return bal, err
+}
+
+func (s *Store) Setting(ctx context.Context, key, def string) string {
+	var v string
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&v); err != nil {
+		return def
+	}
+	return v
+}
+
+func (s *Store) SetSetting(ctx context.Context, key, value string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, value)
+	return err
+}
+
+func (s *Store) Audit(ctx context.Context, userID, action, detail string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO audit (at, user_id, action, detail) VALUES (?, ?, ?, ?)`, time.Now().Unix(), userID, action, detail)
+	return err
+}
