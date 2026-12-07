@@ -6,144 +6,117 @@ the repository.
 
 ## The idea
 
-A festival night you walk through. A painted anime sky that never stops
-moving, a landscape below it with a fox watching the moon, and colour only
-where there is light: paper lanterns, Tanabata wish strips, glowing ranks.
-The ground is calm and dark; everything that lights up is colourful.
+An anime evening on a meadow, painted, not drawn with shapes. The reference
+is a digital painting: a low sun glowing behind a tree line, lit clouds in
+flat fragments, stars already out above, and the whole frame held by dark
+silhouettes (a tree on the right, an overhang at the top, bushes and tall
+grass with flowers at the bottom). A small fox sits in the grass and
+watches. Colour lives in the sky and in the UI; the silhouettes stay calm.
 
 The site is several pages, not one long page: Start, Befehle, Rangliste,
-later Pokédex and the panel. Every page shares the same sky and scene. The
-sky runs on the wall clock, so the clouds are where they were when the next
-page opens, and browsers with cross-document view transitions keep the frame
-and scene in place while only the page content changes.
+later Pokédex, and the panel. Every page shares the same world. It runs on
+the wall clock (`Date.now()`), so the clouds are where they were when the
+next page opens, and cross-document view transitions keep the frame and the
+bar in place while only the content changes.
 
-From samkra.org comes one mechanic: on the start page the opening screen
-folds into a frame on scroll (`--p` from 0 to 1, a fixed element whose
-`box-shadow` paints the frame, the bar fading in at the top). Sub pages
-start framed. Nothing else is copied from samkra.
+From samkra.org come two mechanics and nothing else:
 
-## The sky
+- On the start page the opening screen folds into a frame on scroll (`--p`
+  from 0 to 1, a fixed element whose `box-shadow` paints the frame, the bar
+  fading in at the top). Sub pages start framed.
+- The theme switch drops a colour: a drop falls from the button, lands and
+  the other time of day spreads from where it landed.
 
-Drawn live in WebGL2, never a picture. A picture cannot move, cannot react
-to the pointer and is the fastest way to look generated.
+## Light and dark
 
-Three passes:
+The theme is the time of day, not a colour swap:
 
-1. **Paint**, at reduced resolution (longest side about 1100 px):
-   - Sky gradient with hue shift, never black: warm peach at the horizon, a
-     short magenta band, ultramarine, then deep navy turning slightly violet
-     at the top. Higher is darker.
-   - Milky Way as a diagonal band of lightened noise with darker dust lanes.
-   - Clouds as **cumulus banks**: a flat base and a top built from round
-     puffs at three sizes, so the outline reads as billows and not as noise.
-     Gaps between clouds come from the puffs, not from thresholded noise.
-   - Cel shading by **distance from the top edge**: a cream rim (only on the
-     side facing the moon, stronger near it), a light band, a mid band, a
-     shadow body. Three to four flat tones with hard steps. The base fades
-     into haze and picks up warm light from the valley.
-   - A far bank higher up, smaller and closer to the sky colour, and thin
-     cirrus near the top.
-2. **Kuwahara** filter over the painted layer (4 quadrants, radius 3): turns
-   noise and stair steps into brush strokes. Stars and the moon are not
-   filtered, so they stay sharp.
-3. **Composite** at screen resolution: stars on three scales (few, in
-   clusters, the bright ones with a four point glint, twinkling), hidden
-   behind clouds and fading towards the horizon; the moon with craters and a
-   halo that never washes out its disc; a light saturation lift, static paper
-   grain, a soft vignette.
+- **Light** is the evening: sun low on the horizon, gold streaks, peach and
+  magenta sky, clouds lit from below.
+- **Dark** is the night: the moon up and to the right, Milky Way, more
+  stars, clouds lit from above in cold cream, fireflies.
 
-On top, in a 2D canvas: shooting stars every few seconds (and a small shower
-where someone clicks the sky) and soft fireflies over the hills.
+The choice is a cookie (`hideko-theme`), so the server renders the right
+theme and nothing flashes.
 
-Below the sky, the scene is **one SVG drawn by a script**
-(`tools/scene/gen.py`): far ridge in haze, a village hill with houses whose
-windows glow, a near crest with grass, pines built from drooping tiers, and
-the fox. Hills, trees, houses and fox share one coordinate system and the
-SVG is cropped, never stretched (`object-fit: cover`, anchored at the
-bottom), so nothing can float or distort. Rim light comes from the moon
-(the silhouette copied, nudged toward the moon, drawn behind). The script is
-the source; change the script, run it, look at the result, repeat.
+## The world
 
-The sky and the scene are fixed: **they never move when scrolling.** Content
-scrolls over them; when the frame closes, a dim layer settles over the
-scene so text stays readable.
+`static/js/world.js`, WebGL2, three passes:
+
+1. **Paint** at reduced resolution (only every third frame unless something
+   moves): sky gradient by time of day, sun or moon glow, Milky Way at night,
+   flat cloud fragments with soft lit undersides, gold horizon streaks, far
+   hills in haze, the round crowns of the tree line, the earth.
+2. **Kuwahara** filter (4 quadrants, radius 3) over the painted layer: noise
+   and stair steps turn into brush strokes.
+3. **Composite** at screen resolution: stars and bokeh, the sun or moon
+   disc, the foreground with rim light and scatter taken from mipmaps, wind
+   sway in the grass, grade, grain, vignette, and last the earth colour used
+   by the camera dive.
+
+The foreground is drawn once per size by `static/js/fg.js` on a 2D canvas:
+the tree with leaf clusters, the overhang, bushes, grass clumps, long
+blades, seed heads, dandelions, flowers and the fox (`fox.js`). Everything
+shares one coordinate system anchored at the bottom, so nothing floats.
+Portrait screens get their own placements.
+
+The world never reacts to the pointer and never moves when scrolling.
 
 Learned while building it:
 
-- Thresholded fbm makes rocks with camouflage, not clouds. Shape clouds from
-  puffs and shade them by distance to their top.
-- The moon halo must not be added on top of the disc.
-- Clouds behind text get a scrim, never less contrast.
-- On a portrait screen the clouds scale down with the aspect ratio, or they
-  turn into stripes.
+- Thresholded noise makes rocks, not clouds. Flatten the fragments and light
+  them with a few soft samples.
+- Thin grass blades must not take rim light and scatter at full strength, or
+  the meadow turns lilac.
+- Nothing bright behind the tree crown: the moon sits clear of it.
+- Inline styles are blocked by the CSP. Set styles through the CSSOM.
+
+## Moments
+
+- **Into the panel:** the camera sinks below the ground (`dive`, the world's
+  `CAM` from 0 to 1.4) and the page becomes one calm solid colour. Leaving
+  the panel rises out of the ground again.
+- **Panel button daydream:** after five seconds under the pointer the button
+  fills with a miniature of the evening (a snapshot of the world), spreading
+  from the pointer. The label keeps a dark shadow so it stays readable.
+- **Theme drop:** see above. `prefers-reduced-motion` switches at once.
 
 ## Colour
 
-A calm dark ground and many bright colours, used like light:
+Calm ground, many bright accents:
 
-| Token | Value |
-| --- | --- |
-| night (ground, frame) | `#0b0d1c` |
-| moon (titles, text accents) | `#fff3dc` |
-| sakura | `#ff7eb6` |
-| orange | `#ff9f45` |
-| lemon | `#ffd84d` |
-| mint | `#45e0a8` |
-| sky | `#46c4ff` |
-| violet | `#a48bff` |
-| coral | `#ff5d73` |
+| Token | Light | Dark |
+| --- | --- | --- |
+| bg | `#f4efe7` | `#0b0d1c` |
+| panel | `#fffaf3` | `#14172f` |
 
-Colour sits on lanterns, wish strips, ranks, title shadows, link underlines,
-the button wipe and its sparkles. Panels stay dark. Not Kazu's colours on
-purpose: the site is a night festival, not her branding.
+Accents: sakura `#ff7eb6`, orange `#ff9f45`, lemon `#ffd84d`, mint
+`#45e0a8`, sky `#46c4ff`, violet `#a48bff`, coral `#ff5d73`, cream
+`#fff4e4`. Not Kazu's colours on purpose.
 
 ## Type
 
-- **Dela Gothic One** for titles and numbers: a heavy Japanese gothic that
-  reads like an anime title card. Checked for German (umlauts, eszett,
-  quotes).
-- **Zen Maru Gothic** 500, 700 and 900 for text: rounded and soft, from the
-  same world.
-- Japanese only where it is correct and decorative (the vertical 狐の夜空 in
-  the hero). Never fake Japanese.
-- Both fonts are served by the binary in production, not by Google.
+- **Mochiy Pop One** for titles: round and playful, an anime title card.
+  The title reacts to the pointer letter by letter (springs, a glint).
+- **Zen Maru Gothic** 500, 700, 900 for text.
+- Japanese only where it is correct (ヒデコボット, the lantern words 呪文,
+  番付, 図鑑, 配信, 管理). Never fake Japanese.
+- Self-hosted subsets under the OFL; German glyphs checked.
 
 ## Pieces
 
-- **Logo:** a vermilion hanko seal with 狐, ink-rough edges, next to the
-  wordmark. No icon in a circle.
-- **Start:** only the scene and the title (letters drop in, flash their
-  colour, keep it as a shadow), one line, one button. No pills, no badges,
-  no scroll hint. Below: paper lanterns hanging from a rope, one per page,
-  each with a correct Japanese word (呪文, 番付, 図鑑, 配信, 管理), swaying.
-- **Befehle:** every command is a Tanabata wish strip on a string, swaying;
-  a click opens what the bot answers. Filters by kind.
-- **Rangliste:** a podium for the top three, then rows with colour bars that
-  grow and swap places live.
-- **Buttons:** a colour wipe slides in from the side with a slanted edge and
-  four small sparkles burst out. Nav links draw a coloured line in.
-
-## Motion
-
-Animations on everything, each with a reason:
-
-- Entrances overshoot and settle: title letters drop in one by one, tiles
-  rise and straighten in a stagger as they come into view.
-- Numbers count up; leaderboard rows swap places with a spring (FLIP); every
-  gain shows a rising `+N`.
-- Chat lines slide in; lines from another channel in a Shared Chat are shown
-  grey and marked as ignored.
-- Buttons squash when pressed and tip when hovered.
-- Lanterns and wish strips sway on their own rhythm and swing when touched.
-- Nothing moves because of scrolling except the frame closing.
-- `prefers-reduced-motion`: one still frame of the sky, no loops, no
-  entrances.
+- **Logo:** a vermilion hanko seal with 狐.
+- **Start:** the world and the title, nothing else on the first screen.
+  Below: lanterns on a rope, one per place; hovering one lights it up.
+- **Befehle:** a game menu of commands with a moving cursor and a chat next
+  to it that plays what HidekoBot answers, with the name of whoever typed
+  the command.
+- **Rangliste:** a podium for the top three and rows with colour bars that
+  swap places live (server-sent events).
+- **Buttons:** a colour wipe with small sparkles.
 
 ## Never
 
-Purple to blue gradients on UI, glass cards, emoji as icons, Inter, three
-identical feature cards with stock icons, generated images, fake Japanese, a
-theme switch (the site is night, always), status pills on the opening
-screen, scroll parallax, copies of samkra's tiles or word band, one long
-single page. Copy is specific and sounds like
-Kazu and Elchi, not like a product page.
+Generated images, scroll parallax, pointer parallax, glass cards, emoji as
+icons, Inter, status pills on the opening screen, fake Japanese, one long
+single page, copies of samkra's tiles or text bands.
