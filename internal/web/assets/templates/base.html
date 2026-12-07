@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="{{.Theme}}" data-page="{{.Page}}"{{if eq .Page "panel" "login" "denied"}} data-cam="1.4"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{if eq .Title "HidekoBot"}}HidekoBot{{else}}{{.Title}} · HidekoBot{{end}}</title>
+<meta name="description" content="HidekoBot ist der Twitch-Bot von KazumiHideko: Befehle, Timer, Tokens und eine Rangliste, nur für Kazus Chat.">
+<meta name="theme-color" content="{{if eq .Theme "light"}}#f4efe7{{else}}#0b0d1c{{end}}">
+<link rel="icon" href="/static/img/hanko.svg?v={{.Version}}" type="image/svg+xml">
+<link rel="preload" href="/static/fonts/mochiy-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/zenmaru-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/css/site.css?v={{.Version}}">
+{{block "css" .}}{{end}}
+</head>
+<body>
+{{block "body" .}}{{end}}
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+{{block "js" .}}{{end}}
+</body>
+</html>

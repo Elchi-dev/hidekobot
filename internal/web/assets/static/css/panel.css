@@ -1,0 +1,51 @@
+/* The panel lives below the ground: one calm colour, nothing that pulls the eye. */
+body { background: var(--bg) }
+.gate { min-height: 100svh; display: grid; place-items: center; align-content: center; gap: 22px; padding: 24px }
+.gate-card { width: min(440px, 100%); display: grid; justify-items: center; gap: 14px; padding: 40px 30px 30px; border-radius: 28px; background: var(--panel-solid); box-shadow: inset 0 0 0 1px var(--line), 0 30px 60px -36px rgba(10, 5, 30, .6); text-align: center; animation: rise .8s var(--spring) both }
+.gate-seal .hanko { width: 64px; height: 64px; animation: stamp .7s var(--spring) .15s both }
+@keyframes stamp { from { transform: scale(1.8) rotate(-20deg); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes rise { from { opacity: 0; transform: translateY(30px) } }
+.gate h1 { font-size: 36px }
+.gate p { margin: 0; color: var(--soft) }
+.gate p b { color: var(--ink) }
+.gate .fine { font-size: 13.5px; color: var(--mute) }
+.tw-btn { margin-top: 6px; min-height: 50px; padding: 0 24px; font-size: 16.5px }
+.gate-foot { display: flex; align-items: center; gap: 14px; animation: rise .8s var(--spring) .1s both }
+.back { color: var(--soft); font-weight: 700; text-underline-offset: 4px; text-decoration-color: var(--line) }
+.back:hover { color: var(--ink) }
+
+.pbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 12px max(3vw, 14px); background: var(--bg); box-shadow: 0 1px 0 var(--line) }
+.pbar .mark { font: 400 19px "Mochiy"; margin-right: auto }
+.pbar-right { display: flex; align-items: center; gap: 10px }
+.me { display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 4px; border-radius: 14px; background: var(--panel-solid); box-shadow: inset 0 0 0 1px var(--line) }
+.me img, .me-i { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; font: 400 15px "Mochiy"; background: var(--violet); color: #170f22 }
+.me-n { font-weight: 900; font-size: 15px }
+.me form { margin: 0 }
+.out { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 11px; background: transparent; color: var(--soft); cursor: pointer; transition: background .3s, color .3s }
+.out:hover { background: var(--coral); color: #170f22 }
+.out svg { width: 18px; height: 18px }
+@media (max-width: 640px) { .me-n { display: none } .pbar .btn { padding: 0 14px } }
+
+.pwrap { width: min(920px, 100% - 28px); margin: 0 auto; padding: 34px 0 60px; display: grid; gap: 16px }
+.hello h1 { font-size: clamp(30px, 5vw, 46px) }
+.hello p { margin: 6px 0 8px; color: var(--soft) }
+.pcard { padding: 24px; border-radius: 24px; background: var(--panel-solid); box-shadow: inset 0 0 0 1px var(--line) }
+.pcard h2 { font-size: 22px; margin-bottom: 4px }
+.pcard .lead { margin: 0 0 16px; color: var(--soft) }
+.conns { display: grid; gap: 10px }
+.conn { --s: var(--mute); display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 16px; border-radius: 18px; background: var(--panel2); box-shadow: inset 3px 0 0 var(--s) }
+.conn.ok { --s: var(--mint) } .conn.warn { --s: var(--lemon) }
+.conn-i { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px; background: var(--s); color: #170f22 }
+.conn-i svg { width: 24px; height: 24px }
+.conn h3 { font: 900 17px "Zen Maru" }
+.conn p { margin: 2px 0 0; color: var(--soft); font-size: 15px }
+.conn p b { color: var(--ink) }
+.conn-a { display: flex; gap: 8px; align-items: center }
+.conn-a form { margin: 0 }
+.state { font-weight: 900; font-size: 14px; color: var(--s) }
+@media (max-width: 680px) { .conn { grid-template-columns: 46px minmax(0, 1fr) } .conn-a { grid-column: 1 / -1 } }
+.people { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px }
+.people li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--panel2) }
+.people .muted, .people li.muted { color: var(--mute); font-size: 14.5px }
+.tag-o, .tag-m { font-size: 12px; font-weight: 900; padding: 3px 9px; border-radius: 8px; color: #170f22 }
+.tag-o { background: var(--lemon) } .tag-m { background: var(--sky) }

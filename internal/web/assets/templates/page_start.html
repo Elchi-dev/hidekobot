@@ -1,0 +1,19 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/start.css?v={{.Version}}">{{end}}
+{{define "body"}}
+{{template "world" .}}
+{{template "bar" .}}
+<div class="corner actions" data-corner>{{template "actions" .}}</div>
+
+<section class="hero" data-hero>
+  <h1 class="title" id="title"><span class="kana" aria-hidden="true">ヒデコボット</span><span class="word" aria-label="HidekoBot">HidekoBot</span></h1>
+</section>
+
+<section class="festival" aria-labelledby="festival-h">
+  <h2 id="festival-h" data-in>Wohin heute Abend?</h2>
+  <div class="rope" id="rope">
+    <svg class="line" viewBox="0 0 1000 80" preserveAspectRatio="none" aria-hidden="true"><path d="M-20 4 Q500 90 1020 4"/></svg>
+  </div>
+</section>
+{{template "footer" .}}
+{{end}}
+{{define "js"}}{{template "worldjs" .}}<script src="/static/js/start.js?v={{.Version}}" defer></script>{{end}}

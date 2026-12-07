@@ -1,0 +1,57 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}">{{end}}
+{{define "body"}}
+<header class="pbar">
+  <a class="mark" href="/panel">{{template "hanko"}}<span>Panel</span></a>
+  <div class="pbar-right">
+    {{template "theme" .}}
+    <a class="btn c-sky kira" href="/" data-rise>Zur Seite</a>
+    <div class="me">
+      {{with .User}}{{if .Avatar}}<img src="{{.Avatar}}" alt="" width="36" height="36">{{else}}<span class="me-i">{{slice .Display 0 1}}</span>{{end}}<span class="me-n">{{.Display}}</span>{{end}}
+      <form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="out" type="submit" title="Abmelden" aria-label="Abmelden"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"/></svg></button></form>
+    </div>
+  </div>
+</header>
+<main class="pwrap">
+  <div class="hello" data-in>
+    <h1>Hallo {{.User.Display}}</h1>
+    <p>{{if eq .Role "owner"}}Du hast hier alle Rechte.{{else}}Du bist hier als Mod von Kazu.{{end}}</p>
+  </div>
+
+  <section class="pcard" data-in aria-labelledby="conn-h">
+    <h2 id="conn-h">Verbindungen</h2>
+    <p class="lead">HidekoBot braucht zwei Freigaben von Twitch, bevor er in Kazus Chat sitzt.</p>
+    <div class="conns">
+      {{range .Data.Connections}}
+      <div class="conn {{if .Connected}}{{if .Missing}}warn{{else}}ok{{end}}{{end}}">
+        <div class="conn-i" aria-hidden="true">{{if eq .Kind "bot"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="4"/><path d="M12 3v4M9 13h.01M15 13h.01"/></svg>{{else}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v11l-4 4h-4l-3 3v-3H4z"/><path d="M14 8v4M10 8v4"/></svg>{{end}}</div>
+        <div class="conn-t">
+          <h3>{{.Label}}</h3>
+          {{if .Connected}}
+            {{if .Missing}}<p>Verbunden als <b>{{.Login}}</b>, aber es fehlen Rechte. Bitte neu verbinden.</p>
+            {{else}}<p>Verbunden als <b>{{.Login}}</b> seit {{.Since}}.</p>{{end}}
+          {{else}}
+            {{if eq .Kind "bot"}}<p>Damit HidekoBot schreiben kann, mit dem Chat-Bot-Abzeichen. Bei Twitch mit dem Konto <b>{{.Want}}</b> anmelden.</p>
+            {{else}}<p>Kazu erlaubt dem Bot ihren Chat und dem Panel, ihre Mods zu sehen. Das macht Kazu selbst, angemeldet als <b>{{.Want}}</b>.</p>{{end}}
+          {{end}}
+        </div>
+        <div class="conn-a">
+          {{if eq $.Role "owner"}}
+            {{if .Connected}}<form method="post" action="/panel/disconnect/{{.Kind}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn kira c-coral" type="submit">Trennen</button></form>{{end}}
+            <a class="btn solid kira c-mint" href="/auth/connect/{{.Kind}}">{{if .Connected}}Neu verbinden{{else}}Verbinden{{end}}</a>
+          {{else}}<span class="state">{{if .Connected}}Verbunden{{else}}Noch offen{{end}}</span>{{end}}
+        </div>
+      </div>
+      {{end}}
+    </div>
+  </section>
+
+  <section class="pcard" data-in aria-labelledby="who-h">
+    <h2 id="who-h">Wer hier rein darf</h2>
+    <ul class="people">
+      {{range .Data.Owners}}<li><span class="tag-o">Voller Zugriff</span><b>{{.Login}}</b>{{if not .UserID}}<span class="muted">war noch nie hier</span>{{end}}</li>{{end}}
+      {{range .Data.Mods}}<li><span class="tag-m">Mod</span><b>{{.Display}}</b></li>{{else}}<li class="muted">Sobald Kazus Kanal verbunden ist, stehen hier ihre Mods. Wer bei Twitch entmoddet wird, verliert den Zugang sofort.</li>{{end}}
+    </ul>
+  </section>
+</main>
+{{end}}
+{{define "js"}}<script src="/static/js/site.js?v={{.Version}}" defer></script><script src="/static/js/panel.js?v={{.Version}}" defer></script>{{end}}

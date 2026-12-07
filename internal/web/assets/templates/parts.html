@@ -1,0 +1,19 @@
+{{define "hanko"}}<svg class="hanko" viewBox="0 0 40 40" aria-hidden="true"><defs><filter id="ink"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter></defs><g filter="url(#ink)" transform="rotate(-4 20 20)"><rect x="3" y="3" width="34" height="34" rx="5" fill="#e8432f"/><text x="20" y="28.5" text-anchor="middle" font-family="Mochiy" font-size="22" fill="#fff4e4">狐</text></g></svg>{{end}}
+
+{{define "theme"}}<button class="theme" type="button" data-theme-toggle aria-label="Zwischen Abend und Nacht wechseln"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.4 8.4 0 0 1 9.4 4a8.4 8.4 0 1 0 10.6 10.6z" fill="currentColor"/></svg></button>{{end}}
+
+{{define "twitchglyph"}}<svg class="tw" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.3 3 3 6.4v13.1h4.5V22h2.5l2.5-2.5h3.7L21 14.7V3H4.3zm14.9 10.9-2.8 2.8h-4.5l-2.5 2.5v-2.5H5.6V4.8h13.6v9.1zM16.3 8v5h-1.8V8h1.8zm-4.9 0v5H9.6V8h1.8z" fill="currentColor"/></svg>{{end}}
+
+{{define "actions"}}{{template "theme" .}}<a class="btn kira stream c-sakura" href="https://www.twitch.tv/kazumihideko" rel="noopener">{{template "twitchglyph"}}Zum Stream</a><a class="btn solid kira panel c-lemon" href="/panel" data-panel>Panel</a>{{end}}
+
+{{define "world"}}<canvas id="sky" aria-hidden="true"></canvas><canvas id="fx" aria-hidden="true"></canvas><div class="dim" aria-hidden="true"></div><div class="frame" aria-hidden="true"></div>{{end}}
+
+{{define "bar"}}<header class="bar{{if ne .Page "start"}} on{{end}}" data-bar>
+  <a class="mark" href="/">{{template "hanko"}}<span class="wm">HidekoBot</span></a>
+  <nav class="nav" aria-label="Seiten"><a href="/"{{if eq .Page "start"}} aria-current="page"{{end}}>Start</a><a href="/befehle"{{if eq .Page "befehle"}} aria-current="page"{{end}}>Befehle</a><a href="/rangliste"{{if eq .Page "rangliste"}} aria-current="page"{{end}}>Rangliste</a></nav>
+  <div class="actions">{{template "actions" .}}</div>
+</header>{{end}}
+
+{{define "footer"}}<footer><span>HidekoBot für KazumiHideko · Made by Elchi :3</span><span><a href="https://www.twitch.tv/kazumihideko" rel="noopener">Twitch</a></span></footer>{{end}}
+
+{{define "worldjs"}}<script src="/static/js/fox.js?v={{.Version}}" defer></script><script src="/static/js/fg.js?v={{.Version}}" defer></script><script src="/static/js/world.js?v={{.Version}}" defer></script><script src="/static/js/site.js?v={{.Version}}" defer></script>{{end}}

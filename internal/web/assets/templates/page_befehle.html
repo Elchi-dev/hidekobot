@@ -1,0 +1,33 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/befehle.css?v={{.Version}}">{{end}}
+{{define "body"}}
+{{template "world" .}}
+{{template "bar" .}}
+<main class="page">
+  <header class="head"><h1>Befehle</h1><p>Schreib einen davon in Kazus Chat. Wähl einen Befehl, dann zeigt dir der Chat, was HidekoBot darauf antwortet.</p></header>
+  <div class="cmds" data-in>
+    <section class="menu card" aria-label="Befehle">
+      <div class="tabs" role="group" aria-label="Filter">
+        <button type="button" class="tab" data-f="all" aria-pressed="true">Alle</button>
+        <button type="button" class="tab k-info" data-f="info" aria-pressed="false">Infos</button>
+        <button type="button" class="tab k-fun" data-f="fun" aria-pressed="false">Spaß</button>
+        <button type="button" class="tab k-tokens" data-f="tokens" aria-pressed="false">{{.Data.Currency}}</button>
+        <button type="button" class="tab k-mods" data-f="mods" aria-pressed="false">Mods</button>
+      </div>
+      <div class="listwrap">
+        <span class="cursor" aria-hidden="true"></span>
+        <ul class="list" id="list">
+          {{range .Data.Commands}}<li><button type="button" class="row k-{{.Kind}}" data-name="{{.Name}}" data-kind="{{.Kind}}" data-ex="{{.Example}}" aria-pressed="false"><span class="nm">!{{.Name}}</span><span class="sm">{{.Summary}}</span>{{if eq .Level "mod"}}<span class="lv">nur Mods</span>{{end}}</button></li>
+          {{else}}<li class="none">Noch keine Befehle. Sie ziehen gerade aus Kazus altem Bot um.</li>{{end}}
+        </ul>
+      </div>
+    </section>
+    <aside class="chat card" aria-label="So sieht das im Chat aus">
+      <div class="ch-head"><span class="live" aria-hidden="true"></span>Kazus Chat<span class="ch-note">Beispiel</span></div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <div class="ch-input" aria-hidden="true"><span id="typing"></span><i class="caret"></i></div>
+    </aside>
+  </div>
+</main>
+{{template "footer" .}}
+{{end}}
+{{define "js"}}{{template "worldjs" .}}<script src="/static/js/befehle.js?v={{.Version}}" defer></script>{{end}}
