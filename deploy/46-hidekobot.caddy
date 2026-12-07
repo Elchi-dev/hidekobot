@@ -1,0 +1,9 @@
+hideko.cvhmc.net {
+	import tls_cf
+	import public
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:13080 {
+		header_up X-Real-IP {client_ip}
+		flush_interval -1
+	}
+}
