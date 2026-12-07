@@ -6,11 +6,21 @@ the repository.
 
 ## The idea
 
-The title screen of an anime film: a painted night sky that never stops
-moving, with the interface cut into it like manga panels. The structure
-follows samkra.org (huge display type, solid colour tiles with large radii,
-a scrolling word band, playful copy, motion on everything). The anime layer
-comes from how the sky is painted, the screentone, and the type.
+A festival night you walk through. A painted anime sky that never stops
+moving, a landscape below it with a fox watching the moon, and colour only
+where there is light: paper lanterns, Tanabata wish strips, glowing ranks.
+The ground is calm and dark; everything that lights up is colourful.
+
+The site is several pages, not one long page: Start, Befehle, Rangliste,
+later Pokédex and the panel. Every page shares the same sky and scene. The
+sky runs on the wall clock, so the clouds are where they were when the next
+page opens, and browsers with cross-document view transitions keep the frame
+and scene in place while only the page content changes.
+
+From samkra.org comes one mechanic: on the start page the opening screen
+folds into a frame on scroll (`--p` from 0 to 1, a fixed element whose
+`box-shadow` paints the frame, the bar fading in at the top). Sub pages
+start framed. Nothing else is copied from samkra.
 
 ## The sky
 
@@ -43,11 +53,20 @@ Three passes:
    grain, a soft vignette.
 
 On top, in a 2D canvas: shooting stars every few seconds (and a small shower
-where someone clicks the sky) and fireflies over the hills. Below the sky:
-three hill layers in SVG with atmospheric perspective (the farther, the
-closer to the sky colour), pines, warm village lamps, and a fox on the
-nearest hill watching the moon, tail swishing, an ear twitching now and
-then. Everything moves with the pointer at different depths.
+where someone clicks the sky) and soft fireflies over the hills.
+
+Below the sky, the scene is **one SVG drawn by a script**
+(`tools/scene/gen.py`): far ridge in haze, a village hill with houses whose
+windows glow, a near crest with grass, pines built from drooping tiers, and
+the fox. Hills, trees, houses and fox share one coordinate system and the
+SVG is cropped, never stretched (`object-fit: cover`, anchored at the
+bottom), so nothing can float or distort. Rim light comes from the moon
+(the silhouette copied, nudged toward the moon, drawn behind). The script is
+the source; change the script, run it, look at the result, repeat.
+
+The sky and the scene are fixed: **they never move when scrolling.** Content
+scrolls over them; when the frame closes, a dim layer settles over the
+scene so text stays readable.
 
 Learned while building it:
 
@@ -60,20 +79,23 @@ Learned while building it:
 
 ## Colour
 
-| Token | Value | Use |
-| --- | --- | --- |
-| night | `#0a0e24` | page ground |
-| panel | `#0f1433` | framed sections |
-| panel 2 | `#161c44` | rows, inputs |
-| moon | `#fff1d6` | title, rim light, highlights |
-| fox | `#ff6b3d` | primary action, bot name |
-| amber | `#f6b43f` | secondary action, tokens |
-| teal | `#1fb0bd` | tiles |
-| sakura | `#ef6597` | tiles, accents |
-| blue | `#3c56d8` | tiles, the bot badge |
-| moss | `#18a077` | tiles, moderation |
+A calm dark ground and many bright colours, used like light:
 
-Tiles are solid colour. The only gradients are in the sky.
+| Token | Value |
+| --- | --- |
+| night (ground, frame) | `#0b0d1c` |
+| moon (titles, text accents) | `#fff3dc` |
+| sakura | `#ff7eb6` |
+| orange | `#ff9f45` |
+| lemon | `#ffd84d` |
+| mint | `#45e0a8` |
+| sky | `#46c4ff` |
+| violet | `#a48bff` |
+| coral | `#ff5d73` |
+
+Colour sits on lanterns, wish strips, ranks, title shadows, link underlines,
+the button wipe and its sparkles. Panels stay dark. Not Kazu's colours on
+purpose: the site is a night festival, not her branding.
 
 ## Type
 
@@ -86,14 +108,20 @@ Tiles are solid colour. The only gradients are in the sky.
   the hero). Never fake Japanese.
 - Both fonts are served by the binary in production, not by Google.
 
-## Screentone and panels
+## Pieces
 
-- Every tile has a dot screentone that fades across it (the samkra dot grid
-  read as manga screentone) and shifts on hover.
-- Every tile carries its own picture: its command or value set huge in the
-  background (`!dc`, `20:00`), moving on hover.
-- Hover adds speed lines from the corner and a slight 3D tilt toward the
-  pointer.
+- **Logo:** a vermilion hanko seal with 狐, ink-rough edges, next to the
+  wordmark. No icon in a circle.
+- **Start:** only the scene and the title (letters drop in, flash their
+  colour, keep it as a shadow), one line, one button. No pills, no badges,
+  no scroll hint. Below: paper lanterns hanging from a rope, one per page,
+  each with a correct Japanese word (呪文, 番付, 図鑑, 配信, 管理), swaying.
+- **Befehle:** every command is a Tanabata wish strip on a string, swaying;
+  a click opens what the bot answers. Filters by kind.
+- **Rangliste:** a podium for the top three, then rows with colour bars that
+  grow and swap places live.
+- **Buttons:** a colour wipe slides in from the side with a slanted edge and
+  four small sparkles burst out. Nav links draw a coloured line in.
 
 ## Motion
 
@@ -106,7 +134,8 @@ Animations on everything, each with a reason:
 - Chat lines slide in; lines from another channel in a Shared Chat are shown
   grey and marked as ignored.
 - Buttons squash when pressed and tip when hovered.
-- The word band runs in two rows in opposite directions.
+- Lanterns and wish strips sway on their own rhythm and swing when touched.
+- Nothing moves because of scrolling except the frame closing.
 - `prefers-reduced-motion`: one still frame of the sky, no loops, no
   entrances.
 
@@ -114,5 +143,7 @@ Animations on everything, each with a reason:
 
 Purple to blue gradients on UI, glass cards, emoji as icons, Inter, three
 identical feature cards with stock icons, generated images, fake Japanese, a
-theme switch (the site is night, always). Copy is specific and sounds like
+theme switch (the site is night, always), status pills on the opening
+screen, scroll parallax, copies of samkra's tiles or word band, one long
+single page. Copy is specific and sounds like
 Kazu and Elchi, not like a product page.

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HidekoBot</title>
+<meta name="claude:search" content="Start page of a Twitch bot site with an animated painted anime night sky, cel-shaded clouds, a moon, shooting stars and a fox sitting on a hill above a lit village. Scrolling folds the opening screen into a frame with a top bar, and colourful paper lanterns hang as navigation to the other pages. Similar to an anime film title screen or a festival night.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+.hero { position: relative; z-index: 10; height: 100svh; display: grid; align-content: center; padding: 0 max(6vw, 20px) 18vh }
+.title { font-size: clamp(52px, 10.5vw, 160px); color: var(--moon); white-space: nowrap; letter-spacing: -.01em; filter: drop-shadow(0 8px 30px rgba(8, 9, 30, .55)) }
+.title span { --c: var(--sakura); display: inline-block; opacity: 0; transform: translateY(-70px) rotate(-10deg); animation: drop 1s var(--spring) forwards, tint 1.4s ease forwards; animation-delay: calc(.3s + var(--i) * .07s); text-shadow: 0 5px 0 var(--c); transition: transform .4s var(--spring) }
+.title span:hover { transform: translateY(-10px) rotate(-4deg) }
+@keyframes tint { 0%, 60% { color: var(--c) } 100% { color: var(--moon) } }
+.sub { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-top: 26px; opacity: 0; animation: up .8s var(--ease) 1.2s forwards }
+.sub p { margin: 0; font-size: clamp(17px, 1.8vw, 21px); color: #dcd8f0; text-shadow: 0 2px 14px rgba(8, 9, 30, .9) }
+@keyframes up { from { opacity: 0; transform: translateY(16px) } to { opacity: 1; transform: none } }
+
+.festival { position: relative; z-index: 10; min-height: 100svh; padding: calc(var(--ft) + 30px) max(5vw, 16px) 40px; display: grid; align-content: start }
+.festival h2 { text-align: center; font-size: clamp(30px, 4.6vw, 54px); color: var(--moon) }
+.festival > p { text-align: center; color: var(--soft); margin: 10px auto 0; max-width: 460px }
+.rope { position: relative; height: clamp(380px, 50vw, 470px); margin-top: 10px }
+.rope > svg.line { position: absolute; left: 0; top: 30px; width: 100%; height: 80px; overflow: visible }
+.lan { --c: var(--orange); position: absolute; top: 0; width: clamp(92px, 12vw, 138px); translate: -50% 0; text-decoration: none; transform-origin: 50% 0; animation: sway var(--s, 5s) ease-in-out infinite alternate; animation-delay: var(--d, 0s); outline-offset: 8px }
+.lan svg { width: 100%; display: block; overflow: visible }
+.lan .glow { transition: opacity .4s, transform .6s var(--spring); transform-origin: 50% 60%; transform-box: fill-box }
+.lan:hover .glow, .lan:focus-visible .glow { opacity: 1; transform: scale(1.15) }
+.lan:hover, .lan:focus-visible { animation: swing 1.2s var(--spring) }
+.lan .tag { display: block; margin: 8px auto 0; width: max-content; padding: 4px 12px; border-radius: 8px; background: var(--solid); box-shadow: inset 0 0 0 1px var(--line); font-weight: 700; font-size: 15px; transition: transform .45s var(--spring), background .3s, color .3s }
+.lan:hover .tag, .lan:focus-visible .tag { transform: translateY(6px) rotate(-3deg); background: var(--c); color: #160c18 }
+@keyframes sway { from { transform: rotate(-2.4deg) } to { transform: rotate(2.4deg) } }
+@keyframes swing { 0% { transform: rotate(0) } 25% { transform: rotate(9deg) } 55% { transform: rotate(-6deg) } 80% { transform: rotate(3deg) } 100% { transform: rotate(0) } }
+@media (max-width: 700px) { .rope { height: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 10px; padding-top: 40px } .rope > svg.line { display: none } .lan { position: relative; left: auto !important; top: auto !important; translate: 0; justify-self: center } }
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="scene" aria-hidden="true"><img src="scene.svg" alt=""></div>
+<div class="dim" aria-hidden="true"></div>
+<div class="frame" aria-hidden="true"></div>
+
+<header class="bar" data-bar>
+  <a class="mark" href="index.html"><svg class="hanko" viewBox="0 0 40 40" aria-hidden="true"><defs><filter id="ink"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter></defs><g filter="url(#ink)" transform="rotate(-4 20 20)"><rect x="3" y="3" width="34" height="34" rx="5" fill="#e8432f"/><text x="20" y="28.5" text-anchor="middle" font-family="Dela Gothic One" font-size="23" fill="#fff3dc">狐</text></g></svg><span class="wm">HidekoBot</span></a>
+  <nav class="nav" aria-label="Seiten"><a href="index.html" aria-current="page">Start</a><a href="befehle.html">Befehle</a><a href="rangliste.html">Rangliste</a><a href="#" data-soon="Der Pokédex kommt bald :3">Pokédex</a></nav>
+  <a class="btn kira" href="#" data-soon="Das Panel kommt als Nächstes ^-^" style="--c:var(--lemon)">Panel</a>
+</header>
+<a class="btn kira corner" href="#" data-soon="Das Panel kommt als Nächstes ^-^" style="--c:var(--lemon)">Panel</a>
+
+<section class="hero" data-hero>
+  <h1 class="title" id="title" aria-label="HidekoBot">HidekoBot</h1>
+  <div class="sub">
+    <p>Kazus Bot. Nur für Kazus Chat.</p>
+    <a class="btn solid kira" href="https://www.twitch.tv/kazumihideko" style="--c:var(--sakura)">Zum Stream</a>
+  </div>
+</section>
+
+<section class="festival" id="mehr">
+  <h2 data-in>Wohin heute Nacht?</h2>
+  <p data-in>Jede Laterne ist eine Seite.</p>
+  <div class="rope" id="rope"><svg class="line" viewBox="0 0 1000 80" preserveAspectRatio="none" aria-hidden="true"><path d="M-20 4 Q500 90 1020 4" fill="none" stroke="#4a4478" stroke-width="2.5"/></svg></div>
+</section>
+
+<footer><span>HidekoBot für KazumiHideko · Made by Elchi :3</span><span><a href="https://www.twitch.tv/kazumihideko">Twitch</a></span></footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const cols = ['var(--sakura)', 'var(--orange)', 'var(--lemon)', 'var(--mint)', 'var(--sky)', 'var(--violet)', 'var(--coral)', 'var(--orange)', 'var(--sakura)'];
+const title = document.getElementById('title');
+title.innerHTML = [...'HidekoBot'].map((c, i) => `<span aria-hidden="true" style="--i:${i};--c:${cols[i]}">${c}</span>`).join('');
+
+/* paper lanterns, drawn here so every one is a little different */
+const lanterns = [
+  { label: 'Befehle', kanji: '呪文', href: 'befehle.html', c: 'var(--orange)', hex: '#ff9f45' },
+  { label: 'Rangliste', kanji: '番付', href: 'rangliste.html', c: 'var(--sky)', hex: '#46c4ff' },
+  { label: 'Pokédex', kanji: '図鑑', href: '#', soon: 'Der Pokédex kommt bald :3', c: 'var(--mint)', hex: '#45e0a8' },
+  { label: 'Zum Stream', kanji: '配信', href: 'https://www.twitch.tv/kazumihideko', c: 'var(--sakura)', hex: '#ff7eb6' },
+  { label: 'Panel', kanji: '管理', href: '#', soon: 'Das Panel kommt als Nächstes ^-^', c: 'var(--violet)', hex: '#a48bff' }];
+const lantern = (l, i) => {
+  const ribs = Array.from({ length: 7 }, (_, k) => { const y = 34 + k * 13, w = 46 * Math.sin(Math.PI * (k + 1) / 8); return `<path d="M${50 - w} ${y}Q50 ${y + 3} ${50 + w} ${y}" stroke="#000" stroke-opacity=".16" stroke-width="1.4" fill="none"/>` }).join('');
+  const g = `g${i}`;
+  return `<svg viewBox="0 -${l.drop} 100 ${160 + l.drop}" aria-hidden="true">
+    <defs><radialGradient id="${g}" cx=".45" cy=".45" r=".6"><stop offset="0" stop-color="#fff6e0"/><stop offset=".35" stop-color="${l.hex}"/><stop offset="1" stop-color="${l.hex}" stop-opacity=".75"/></radialGradient>
+    <radialGradient id="${g}h"><stop offset="0" stop-color="${l.hex}" stop-opacity=".55"/><stop offset="1" stop-color="${l.hex}" stop-opacity="0"/></radialGradient></defs>
+    <ellipse class="glow" cx="50" cy="78" rx="70" ry="74" fill="url(#${g}h)" opacity=".55"/>
+    <line x1="50" y1="-${l.drop}" x2="50" y2="16" stroke="#4a4478" stroke-width="2"/><circle cx="50" cy="-${l.drop}" r="2.6" fill="#4a4478"/>
+    <rect x="30" y="14" width="40" height="11" rx="2.5" fill="#1b1830"/>
+    <path d="M30 24C4 40 2 104 30 124H70C98 104 96 40 70 24Z" fill="url(#${g})"/>
+    ${ribs}
+    <text x="50" y="74" text-anchor="middle" font-family="Dela Gothic One" font-size="21" fill="#1b1022" fill-opacity=".78" style="writing-mode:vertical-rl" letter-spacing="2">${l.kanji}</text>
+    <rect x="30" y="122" width="40" height="10" rx="2.5" fill="#1b1830"/>
+    <path d="M46 132h8l2 18c-3 3-9 3-12 0z" fill="${l.hex}" opacity=".85"/>
+  </svg>`;
+};
+const rope = document.getElementById('rope');
+lanterns.forEach((l, i) => l.drop = [18, 46, 26, 52, 20][i]);
+rope.insertAdjacentHTML('beforeend', lanterns.map((l, i) => {
+  const x = 10 + i * 20, t = (x + 2) / 104, ropeY = 30 + 4 + 172 * t * (1 - t);
+  return `<a class="lan" href="${l.href}" ${l.soon ? `data-soon="${l.soon}"` : ''} style="left:${x}%;top:${ropeY.toFixed(1)}px;--c:${l.c};--s:${4 + i * .6}s;--d:-${i * 1.3}s" data-in>${lantern(l, i)}<span class="tag">${l.label}</span></a>`;
+}).join(''));
+}
+</script>
+<script src="sky.js"></script>
+</body>
+</html>

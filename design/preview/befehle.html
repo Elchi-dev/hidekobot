@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Befehle · HidekoBot</title>
+<meta name="claude:search" content="Command list of a Twitch chat bot, shown as colourful Tanabata wish strips of paper hanging on strings under an animated anime night sky. Strips sway, can be filtered by kind, and open to show what the bot answers in chat. Similar to a festival wish wall.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+:root { --p: 1 }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: -8px 0 34px }
+.f { --c: var(--sakura); position: relative; padding: 8px 16px; border-radius: 12px; border: 0; background: rgba(255, 255, 255, .07); color: var(--soft); font: 700 15px "Zen Maru Gothic"; cursor: pointer; transition: background .3s, color .3s, transform .4s var(--spring) }
+.f:hover { transform: translateY(-2px); color: var(--ink) }
+.f[aria-pressed=true] { background: var(--c); color: #160c18; transform: rotate(-2deg) }
+.wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 44px 18px; align-items: start }
+.strip { --c: var(--sakura); position: relative; padding-top: 34px; transform-origin: 50% 0; animation: sway var(--s) ease-in-out infinite alternate; animation-delay: var(--d) }
+.strip::before { content: ""; position: absolute; left: 50%; top: 0; width: 2px; height: 36px; background: rgba(255, 255, 255, .22) }
+.strip::after { content: ""; position: absolute; left: calc(50% - 5px); top: 26px; width: 10px; height: 10px; border-radius: 50%; background: #0b0d1c; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .3) }
+.paper { position: relative; width: 100%; border: 0; padding: 22px 18px 18px; text-align: left; color: #1a1020; background: var(--c); border-radius: 4px 4px 14px 14px; font: inherit; cursor: pointer; overflow: hidden; box-shadow: 0 14px 30px -14px var(--c); transition: transform .5s var(--spring), box-shadow .4s }
+.paper::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(100deg, rgba(255, 255, 255, .12) 0 2px, transparent 2px 9px); mix-blend-mode: soft-light; pointer-events: none }
+.paper:hover { transform: translateY(-6px) rotate(-1.5deg); box-shadow: 0 22px 40px -14px var(--c) }
+.paper b { display: block; font: 400 clamp(26px, 3vw, 34px)/1.05 "Dela Gothic One"; letter-spacing: -.01em }
+.paper small { display: block; margin-top: 8px; font-size: 14.5px; line-height: 1.45; font-weight: 700; opacity: .82 }
+.kind { display: inline-block; margin-top: 12px; font-size: 12px; font-weight: 900; padding: 2px 9px; border-radius: 6px; background: rgba(22, 12, 24, .14) }
+.reply { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .55s var(--spring) }
+.reply .rp { display: block; margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: rgba(22, 12, 24, .88); color: var(--ink); font-size: 14px; line-height: 1.45 }
+.reply .rp b { display: inline; font: 900 14px "Zen Maru Gothic"; color: var(--c) }
+.strip.open .reply { grid-template-rows: 1fr }
+.strip.open .paper { transform: rotate(1deg) }
+.strip.hide { display: none }
+@keyframes sway { from { transform: rotate(-1.6deg) } to { transform: rotate(1.6deg) } }
+.note { margin-top: 40px; color: var(--mute); font-size: 14px }
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="scene" aria-hidden="true"><img src="scene.svg" alt=""></div>
+<div class="dim" aria-hidden="true"></div>
+<div class="frame" aria-hidden="true"></div>
+
+<header class="bar on" data-bar>
+  <a class="mark" href="index.html"><svg class="hanko" viewBox="0 0 40 40" aria-hidden="true"><defs><filter id="ink"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter></defs><g filter="url(#ink)" transform="rotate(-4 20 20)"><rect x="3" y="3" width="34" height="34" rx="5" fill="#e8432f"/><text x="20" y="28.5" text-anchor="middle" font-family="Dela Gothic One" font-size="23" fill="#fff3dc">狐</text></g></svg><span class="wm">HidekoBot</span></a>
+  <nav class="nav" aria-label="Seiten"><a href="index.html">Start</a><a href="befehle.html" aria-current="page">Befehle</a><a href="rangliste.html">Rangliste</a><a href="#" data-soon="Der Pokédex kommt bald :3">Pokédex</a></nav>
+  <a class="btn kira" href="#" data-soon="Das Panel kommt als Nächstes ^-^" style="--c:var(--lemon)">Panel</a>
+</header>
+
+<main class="page">
+  <div class="head"><h1 id="h">Befehle</h1><p>Schreib einen davon in Kazus Chat. Klick auf einen Zettel, dann siehst du, was HidekoBot antwortet.</p></div>
+  <div class="filters" id="filters" role="group" aria-label="Filter"></div>
+  <div class="wall" id="wall"></div>
+  <p class="note">Beispielbefehle. Die echten kommen aus Kazus bisherigem Bot und werden im Panel gepflegt.</p>
+</main>
+<footer><span>HidekoBot für KazumiHideko · Made by Elchi :3</span><span><a href="index.html">Zur Startseite</a></span></footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const h = document.getElementById('h');
+h.innerHTML = [...h.textContent].map((c, i) => `<span style="--i:${i}">${c}</span>`).join('');
+const kinds = { info: ['Infos', 'var(--sky)'], spass: ['Spaß', 'var(--sakura)'], tokens: ['Tokens', 'var(--lemon)'], mods: ['Mods', 'var(--mint)'] };
+const cmds = [
+  ['!dc', 'Link zu Kazus Discord', 'info', 'Kazus Discord: Streamplan, Ankündigungen und Fuchsbilder ^-^'],
+  ['!socials', 'Instagram, X und alles andere', 'info', 'Kazu findest du auf Insta und X, Links stehen unter dem Stream :3'],
+  ['!clip', 'Schneidet die letzten Sekunden mit', 'spass', 'Clip ist gemacht und liegt im Panel. Danke!'],
+  ['!lurk', 'Leise zuschauen, aber Bescheid sagen', 'spass', 'nachtfalter_ macht es sich im Fuchsbau gemütlich. Bis später!'],
+  ['!kaffee', 'Wie viel Kaffee heute schon drin ist', 'spass', 'Heute schon 3 Tassen. Der Fuchs lebt noch.'],
+  ['!tokens', 'Dein Kontostand', 'tokens', '@mirai_moon du hast 3.975 Tokens, Platz 3!'],
+  ['!gamble', 'Setzen, gewinnen oder alles los', 'tokens', '@nachtfalter_ setzt 200 und gewinnt 400 Tokens :3'],
+  ['!top', 'Die ersten drei der Rangliste', 'tokens', '1. nachtfalter_ 2. Kekskruemel 3. mirai_moon'],
+  ['!permit', 'Ein Link ist kurz erlaubt', 'mods', 'Laternenlicht darf 60 Sekunden lang einen Link posten.'],
+  ['!so', 'Shoutout für andere Streamer', 'mods', 'Schaut bei Anga vorbei, zuletzt in League of Legends!'],
+  ['!timer', 'Timer an oder aus', 'mods', 'Timer "Discord" ist jetzt aus.']];
+const pal = ['var(--orange)', 'var(--sakura)', 'var(--lemon)', 'var(--mint)', 'var(--sky)', 'var(--violet)', 'var(--coral)'];
+const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+document.getElementById('wall').innerHTML = cmds.map(([c, d, k, r], i) => `<div class="strip" data-k="${k}" data-in style="--c:${pal[i % pal.length]};--s:${3.6 + (i % 4) * .7}s;--d:-${(i * .9) % 4}s">
+  <button class="paper" type="button" aria-expanded="false"><b>${esc(c)}</b><small>${esc(d)}</small><span class="kind">${kinds[k][0]}</span>
+  <span class="reply"><span style="display:block;overflow:hidden"><span class="rp"><b>HidekoBot:</b> ${esc(r)}</span></span></span></button></div>`).join('');
+document.getElementById('wall').addEventListener('click', e => { const b = e.target.closest('.paper'); if (!b) return; const s = b.parentElement, o = !s.classList.contains('open'); s.classList.toggle('open', o); b.setAttribute('aria-expanded', o) });
+const fl = document.getElementById('filters');
+fl.innerHTML = [['alle', 'Alle', 'var(--moon)'], ...Object.entries(kinds).map(([k, [n, c]]) => [k, n, c])].map(([k, n, c], i) => `<button class="f" type="button" data-f="${k}" aria-pressed="${i === 0}" style="--c:${c}">${n}</button>`).join('');
+fl.addEventListener('click', e => { const b = e.target.closest('.f'); if (!b) return; fl.querySelectorAll('.f').forEach(x => x.setAttribute('aria-pressed', x === b)); const f = b.dataset.f;
+  document.querySelectorAll('.strip').forEach(s => s.classList.toggle('hide', f !== 'alle' && s.dataset.k !== f)) });
+}
+</script>
+<script src="sky.js"></script>
+</body>
+</html>
