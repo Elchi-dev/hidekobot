@@ -300,13 +300,18 @@ func (s *Server) RefreshProfiles(ctx context.Context) error {
 	}
 	s.panel.Notify()
 	// chatters' pictures and Twitch details for profiles, a hundred at a time, each once a week
-	if stale, _ := s.st.StaleProfiles(ctx, s.now().Add(-7*24*time.Hour), 100); len(stale) > 0 {
-		if users, err := s.tw.UsersByLogin(ctx, stale); err == nil {
-			for _, u := range users {
-				s.st.SetTwitchInfo(ctx, u.ID, store.TwitchInfo{Avatar: u.Avatar, Created: u.Created, Bio: u.Description}, s.now())
-			}
-			s.hub.Notify()
+	stale, _ := s.st.StaleProfiles(ctx, s.now().Add(-7*24*time.Hour), 500)
+	for i := 0; i < len(stale); i += 100 {
+		users, err := s.tw.UsersByLogin(ctx, stale[i:min(i+100, len(stale))])
+		if err != nil {
+			break
 		}
+		for _, u := range users {
+			s.st.SetTwitchInfo(ctx, u.ID, store.TwitchInfo{Avatar: u.Avatar, Created: u.Created, Bio: u.Description}, s.now())
+		}
+	}
+	if len(stale) > 0 {
+		s.hub.Notify()
 	}
 	return nil
 }

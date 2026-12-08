@@ -138,6 +138,7 @@ func (s *Server) importStreamElements(ctx context.Context, login string) (import
 		return res, err
 	}
 	res.Imported = len(rows)
+	go s.RefreshProfiles(context.WithoutCancel(ctx)) // their pictures, right away
 	if b, err := json.Marshal(res); err == nil {
 		s.st.SetSetting(ctx, "se_import", string(b))
 	}

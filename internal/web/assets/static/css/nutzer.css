@@ -64,8 +64,8 @@
 .ud-facts dd { margin: 0; font-weight: 900 }
 
 @media (max-width: 1180px) {
-  .uhead, .urow { grid-template-columns: 36px minmax(0, 1fr) 100px 90px 24px }
-  .uhead span:nth-child(5), .uhead span:nth-child(6), .urow > :nth-child(5), .urow > :nth-child(6) { display: none }
+  .uhead, .urow { grid-template-columns: 36px minmax(0, 1fr) 100px 90px 90px 24px }
+  .uhead span:nth-child(6), .urow > :nth-child(6) { display: none }
   .ud-grid { grid-template-columns: minmax(0, 1fr) }
 }
 @media (max-width: 720px) {
