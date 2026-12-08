@@ -49,7 +49,12 @@ type Bot struct {
 	site   string    // hideko.cvhmc.net, for profile links in chat
 	stream liveState // the stream that earns right now
 	hype   bool      // a Hype Train is running
+	hypers map[string]string
 	sent   []time.Time
+
+	lastText, lastBy string // the chat's last message, for Echo
+	run              int    // messages in a row by lastBy
+	filled           sync.Once
 }
 
 // Status is what the panel shows about the bot.
@@ -92,8 +97,9 @@ func New(st *store.Store, tw *twitch.Client, log *slog.Logger, access AccessFunc
 		site:     strings.TrimPrefix(strings.TrimPrefix(strings.TrimRight(publicURL, "/"), "https://"), "http://"),
 		secret:   hex.EncodeToString(key),
 		seen:     map[string]time.Time{}, cooldown: map[string]time.Time{},
-		wake:  make(chan struct{}, 1),
-		queue: make(chan func(), 256),
+		wake:   make(chan struct{}, 1),
+		queue:  make(chan func(), 256),
+		hypers: map[string]string{},
 	}
 	go b.work()
 	return b, nil
@@ -191,6 +197,7 @@ func (b *Bot) Run(ctx context.Context) {
 		if err := b.sync(ctx); err != nil {
 			b.log.Warn("eventsub sync", "err", err)
 		}
+		b.filled.Do(func() { go b.backfill(ctx) })
 		// while Twitch still checks the webhook, look again soon instead of in five minutes
 		var soon <-chan time.Time
 		if b.Status().SubStatus == "pending" {
@@ -249,6 +256,7 @@ func (b *Bot) sync(ctx context.Context) error {
 			twitch.Subscription{Type: "channel.subscription.gift", Version: "1", Condition: ch},
 			twitch.Subscription{Type: "channel.hype_train.begin", Version: "2", Condition: ch},
 			twitch.Subscription{Type: "channel.hype_train.end", Version: "2", Condition: ch},
+			twitch.Subscription{Type: "channel.raid", Version: "1", Condition: map[string]string{"to_broadcaster_user_id": s.ChannelID}},
 		)
 	}
 	have, err := b.tw.Subscriptions(ctx)

@@ -44,8 +44,9 @@ func TestEconomy(t *testing.T) {
 	if all := f.all(); len(all) != 1 || all[0].Text != "Anna ist heute als Erstes im Chat! +50 Tokens" {
 		t.Fatalf("first chatter line: %+v", all)
 	}
-	if bs, _ := st.BadgesOf(ctx, "u-Anna"); len(bs) != 1 || bs[0].ID != "first" {
-		t.Fatalf("badges: %+v", bs)
+	wait(t, func() bool { return len(st.Unlocks(ctx, "u-Anna")) >= 3 })
+	if u := st.Unlocks(ctx, "u-Anna"); u["msg1"].IsZero() || u["first1"].IsZero() || u["streams1"].IsZero() {
+		t.Fatalf("achievements: %v", u)
 	}
 
 	// watching: everyone in the list, more for those who wrote lately, bots never
@@ -154,8 +155,8 @@ func TestEconomy(t *testing.T) {
 	if tokens(t, st, "u-Anna") != 0 || tokens(t, st, "u-Cara") != 0 {
 		t.Fatal("test mode tokens survived")
 	}
-	if bs, _ := st.BadgesOf(ctx, "u-Anna"); len(bs) != 0 {
-		t.Fatalf("test badges survived: %+v", bs)
+	if bs, _ := st.BadgesOf(ctx, "u-Anna"); len(bs) != 0 || len(st.Unlocks(ctx, "u-Anna")) != 0 {
+		t.Fatalf("test badges or achievements survived: %+v", bs)
 	}
 	if _, ok := b.earning(); ok {
 		t.Fatal("earning while Kazu is offline")
@@ -189,7 +190,7 @@ func TestFollowBeforeTheBot(t *testing.T) {
 	f.mu.Unlock()
 	b.post(t, "notification", "o1", chat("Old", "hallo"))
 	b.post(t, "notification", "n1", chat("New", "hallo"))
-	wait(t, func() bool { return tokens(t, st, "u-Old") >= 120 })
+	wait(t, func() bool { return tokens(t, st, "u-Old") >= 120 && tokens(t, st, "u-New") >= 20 })
 	time.Sleep(30 * time.Millisecond)
 	if o, n := tokens(t, st, "u-Old"), tokens(t, st, "u-New"); o != 50+20+100 || n != 20 {
 		t.Fatalf("Old %d New %d", o, n)
@@ -233,5 +234,70 @@ func TestRoleOverride(t *testing.T) {
 	got := f.messages()
 	if len(got) != 1 || got[0].Text != "psst" {
 		t.Fatalf("overrides: %+v", got)
+	}
+}
+
+func TestAchievementMoments(t *testing.T) {
+	b, f, st := setup(t)
+	ctx := context.Background()
+	night := time.Date(2026, 12, 24, 3, 0, 0, 0, berlin)
+	b.now = func() time.Time { return night }
+	b.post(t, "notification", "a1", chat("Ida", "Danke HidekoBot <3"))
+	b.post(t, "notification", "a2", chat("Max", "Danke HidekoBot <3"))
+	b.post(t, "notification", "a3", chat("Ida", "Reliefpfeiler"))
+	wait(t, func() bool { return !st.Unlocks(ctx, "u-Ida")["palindrome"].IsZero() })
+	u := st.Unlocks(ctx, "u-Ida")
+	for _, a := range []string{"night", "xmas", "botfriend", "palindrome", "msg1"} {
+		if u[a].IsZero() {
+			t.Errorf("Ida misses %s: %v", a, u)
+		}
+	}
+	if m := st.Unlocks(ctx, "u-Max"); m["echo"].IsZero() {
+		t.Errorf("Max wrote what Ida wrote: %v", m)
+	}
+	// ten in a row
+	for i := 0; i < 10; i++ {
+		b.post(t, "notification", "mono"+string(rune('a'+i)), chat("Ida", "nachricht "+string(rune('a'+i))))
+	}
+	wait(t, func() bool { return !st.Unlocks(ctx, "u-Ida")["monologue"].IsZero() })
+	// a mythic one is said in chat, the others are not
+	st.SetSetting(ctx, "txt_mythic", "{user}: {achievement} ({count})")
+	st.AddTokens(ctx, "u-Ida", "ida", "Ida", 0)
+	st.Incr(ctx, "u-Ida", "bits", 10000)
+	b.achieve(ctx, "u-Ida", "Ida", false)
+	found := false
+	for _, m := range f.all() {
+		if m.Text == "Ida: Bit-Regen (1)" {
+			found = true
+		}
+		if strings.Contains(m.Text, "Nachtschicht") {
+			t.Fatal("a non-mythic achievement was announced")
+		}
+	}
+	if !found {
+		t.Fatalf("mythic not announced: %+v", f.all())
+	}
+	// the backfill says nothing
+	before := len(f.all())
+	st.Incr(ctx, "u-Max", "gifted", 100)
+	b.backfill(ctx)
+	if !st.Unlocks(ctx, "u-Max")["gift100"].IsZero() && len(f.all()) != before {
+		t.Fatal("the backfill spoke in chat")
+	}
+	if st.Unlocks(ctx, "u-Max")["gift100"].IsZero() {
+		t.Fatal("backfill did not unlock")
+	}
+}
+
+func TestRepdigitAndPalindrome(t *testing.T) {
+	for n, want := range map[int64]bool{1111: true, 22222: true, 111: false, 1112: false, 0: false} {
+		if repdigit(n) != want {
+			t.Errorf("%d", n)
+		}
+	}
+	for s, want := range map[string]bool{"Reliefpfeiler": true, "Anna": false, "aaaaaaa": false, "Ein Esel lese nie": true} {
+		if palindrome(s) != want {
+			t.Errorf("%q", s)
+		}
 	}
 }

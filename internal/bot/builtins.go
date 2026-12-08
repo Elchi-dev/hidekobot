@@ -113,6 +113,8 @@ func (b *Bot) clip(ctx context.Context, st Status, c store.Command, m ChatMessag
 			link, err := b.tw.ClipURL(ctx, id)
 			if err == nil && link != "" {
 				b.answer(ctx, st, c, m, b.fill(ctx, c.Response, m, m.ChatterName, map[string]string{"clip": link}), false)
+				b.st.Incr(ctx, m.ChatterID, "clips", 1)
+				b.achieve(ctx, m.ChatterID, m.ChatterName, false)
 				return
 			}
 		}

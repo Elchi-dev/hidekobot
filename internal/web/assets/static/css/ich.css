@@ -1,0 +1,23 @@
+/* Mein Bereich: what only the signed-in viewer sees. Builds on the profile's pieces. */
+.ich-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-self: start }
+.ich-empty, .ich-box { display: grid; gap: var(--s-4); padding: var(--s-6) }
+.ich-empty { justify-items: start }
+.ich-empty p, .ich-h p { max-width: 640px; color: var(--ink-2) }
+.ich-empty h2, .ich-h h2 { font-size: var(--fs-xl) }
+.ich-h { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-3) var(--s-5) }
+.ich-save { display: flex; align-items: center; gap: var(--s-3) }
+.ich-save span { color: var(--ink-3); font-weight: 700; font-variant-numeric: tabular-nums }
+.vitrine { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none }
+.vitrine .bchip[aria-pressed=true] .ico { background: var(--rc); color: var(--ron) }
+.ich-stats { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.ich-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+.ich-table th { padding: var(--s-2) var(--s-3); color: var(--ink-3); font-size: var(--fs-s); text-align: left }
+.ich-table td { padding: var(--s-2) var(--s-3) }
+.ich-table tbody tr:nth-child(odd) { background: var(--zebra) }
+.ich-table th:not(:first-child), .ich-table td:not(:first-child) { text-align: right }
+.ich .pf-hist ol { max-height: 560px; overflow: auto }
+@media (max-width: 720px) {
+  .ich-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .ich-empty, .ich-box { padding: var(--s-5) }
+  .ich-actions { grid-column: 1 / -1 }
+}

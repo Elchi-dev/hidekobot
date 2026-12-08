@@ -32,16 +32,6 @@
 .pf-col h2, .pf-hist h2 { font-size: var(--fs-xl) }
 .pf-col h3 { margin-top: var(--s-2); color: var(--ink-2); font-family: var(--font-text); font-weight: 900; font-size: var(--fs-s) }
 
-.pf-coll ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s-2); margin: 0; padding: 0; list-style: none }
-.bc { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2); border-radius: var(--r-l); background: var(--surface-2) }
-.bc-ico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-pill); background: var(--c); color: var(--on-accent) }
-.bc-ico .ico { width: 22px; height: 22px; stroke-width: 2.2 }
-.bc-t { display: grid; gap: var(--s-1); min-width: 0 }
-.bc-t b { font-weight: 900 }
-.bc-t small { color: var(--ink-3); font-size: var(--fs-xs) }
-.bc.todo { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line) }
-.bc.todo .bc-ico { background: var(--surface-2); color: var(--ink-3); box-shadow: inset 0 0 0 1.5px var(--line-2) }
-.bc.todo .bc-t b { color: var(--ink-2) }
 .meter { display: block; height: 6px; margin-top: var(--s-1); border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden }
 .meter i { display: block; width: calc(var(--p, 0) * 1%); height: 100%; border-radius: inherit; background: var(--c); transition: width var(--t-xslow) var(--ease) }
 
@@ -55,8 +45,7 @@
 .twb li { display: flex; align-items: center; gap: var(--s-3); font-weight: 700 }
 .twb img { width: 36px; height: 36px; padding: var(--s-1); border-radius: var(--r-m); background: var(--tw-bg) }
 
-.pf-hist { padding: var(--s-6) }
-.pf-hist h2 { margin-bottom: var(--s-3) }
+.pf-hist h2 { margin-bottom: var(--s-1) }
 .pf-hist ol { display: grid; margin: 0; padding: 0; list-style: none; border-radius: var(--r-m); overflow: hidden }
 .pf-hist li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: baseline; gap: var(--s-3); padding: var(--s-2) var(--s-3) }
 .pf-hist li:nth-child(even) { background: var(--zebra) }
@@ -67,6 +56,9 @@
 .pf-hist b.out { color: var(--coral-ink) }
 .pf-empty { color: var(--ink-2) }
 
+@media (max-width: 1000px) {
+  .showcase { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+}
 @media (max-width: 900px) {
   .pf-two { grid-template-columns: minmax(0, 1fr) }
 }
@@ -81,7 +73,77 @@
   .pf-chat { margin-left: 0 }
   .pf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .pf-stat .v { font-size: var(--fs-xl) }
-  .pf-col, .pf-hist { padding: var(--s-5) }
+  .pf-col, .pf-ach { padding: var(--s-5) }
+  .ach-head { grid-template-columns: minmax(0, 1fr) }
+  .showcase { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .achs { grid-template-columns: minmax(0, 1fr) }
   .pf-hist li { grid-template-columns: minmax(0, 1fr) auto; padding: var(--s-2) }
   .pf-hist time { grid-column: 1 / -1 }
 }
+
+/* Achievements: a summary, the showcase, then every achievement by group, like a game's list. */
+.r-stone { --rc: var(--ink-3); --rci: var(--ink-2); --ron: var(--surface) }
+.r-mint { --rc: var(--mint); --rci: var(--mint-ink); --ron: var(--on-accent) }
+.r-sky { --rc: var(--sky); --rci: var(--sky-ink); --ron: var(--on-accent) }
+.r-violet { --rc: var(--violet); --rci: var(--violet-ink); --ron: var(--on-accent) }
+.r-orange { --rc: var(--orange); --rci: var(--orange-ink); --ron: var(--on-accent) }
+.r-mythic { --rc: var(--sakura); --rci: var(--sakura-ink); --ron: var(--on-accent) }
+.rar { font-style: normal; font-weight: 900; color: var(--rci) }
+
+.pf-ach { display: grid; gap: var(--s-5); padding: var(--s-6) }
+.ach-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s-3) var(--s-6) }
+.ach-head h2 { font-size: var(--fs-xl) }
+.ach-head p { color: var(--ink-2) }
+.ach-head p b { color: var(--ink); font-weight: 900 }
+.ach-total { display: flex; align-items: center; gap: var(--s-3) }
+.ach-total .meter { flex: 1; margin: 0 }
+.ach-total b { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-xl); font-variant-numeric: tabular-nums }
+.meter.big { height: 10px; --c: var(--violet) }
+.rars { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none }
+.rars li { display: inline-flex; align-items: baseline; gap: var(--s-1); padding: var(--s-1) var(--s-3); border-radius: var(--r-pill); background: var(--surface-2); font-size: var(--fs-s) }
+.rars li .rar { margin-right: var(--s-1) }
+.rars li b { font-weight: 900; font-variant-numeric: tabular-nums }
+.rars li small { color: var(--ink-3) }
+
+.showcase { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s-3); margin: 0; padding: 0; list-style: none }
+.show { display: grid; justify-items: center; align-content: start; gap: var(--s-2); padding: var(--s-4) var(--s-2) var(--s-3); border-radius: var(--r-l); background: var(--surface-2); text-align: center }
+.show b { font-weight: 900; font-size: var(--fs-s); line-height: var(--lh-tight) }
+.show small { color: var(--ink-3); font-size: var(--fs-xs) }
+.show-ico { display: grid; place-items: center; width: 64px; height: 64px; border-radius: var(--r-pill); background: var(--rc); color: var(--ron); box-shadow: 0 0 0 4px var(--surface), 0 0 24px color-mix(in srgb, var(--rc) 55%, transparent) }
+.show-ico .ico { width: 30px; height: 30px; stroke-width: 2 }
+
+.ach-filter { display: flex; flex-wrap: wrap; gap: var(--s-2) }
+.ach-filter .chip span { margin-left: var(--s-2); color: var(--ink-3); font-variant-numeric: tabular-nums }
+.ach-filter .chip[aria-pressed=true] { background: var(--violet); color: var(--on-accent) }
+.ach-filter .chip[aria-pressed=true] span { color: var(--on-accent-soft-2) }
+
+.ach-groups { display: grid; gap: var(--s-5) }
+.ach-group h3 { display: flex; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-2); font-family: var(--font-text); font-weight: 900; font-size: var(--fs-m) }
+.ach-group h3 small { color: var(--ink-3); font-weight: 700; font-size: var(--fs-s) }
+.ach-group.empty { display: none }
+.achs { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-2); margin: 0; padding: 0; list-style: none }
+.ach { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: start; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-l); background: transparent; box-shadow: inset 0 0 0 1.5px var(--line) }
+.ach.has { background: var(--surface-2); box-shadow: none }
+.ach-ico { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--r-m); background: var(--surface-2); color: var(--ink-3) }
+.ach-ico .ico { width: 24px; height: 24px; stroke-width: 2.1 }
+.ach.has .ach-ico { background: var(--rc); color: var(--ron) }
+.ach-t { display: grid; gap: var(--s-1); min-width: 0 }
+.ach-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2) }
+.ach-top b { font-weight: 900; line-height: var(--lh-tight) }
+.ach-top time { flex: none; color: var(--ink-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums }
+.ach:not(.has) .ach-top b { color: var(--ink-2) }
+.ach-t > small { color: var(--ink-3); font-size: var(--fs-xs); line-height: 1.4 }
+.ach-meta { display: flex; flex-wrap: wrap; column-gap: var(--s-2); font-size: var(--fs-xs); color: var(--ink-3) }
+.ach-meta > span::before { content: "·"; margin-right: var(--s-2) }
+.ach-prog { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-2) }
+.ach-prog .meter { margin: 0; --c: var(--rc) }
+.r-stone .ach-prog .meter { --c: var(--ink-3) }
+.ach-prog small { color: var(--ink-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums }
+.ach.masked .ach-top b { letter-spacing: .04em }
+.pf-ach[data-f=have] .ach:not(.has), .pf-ach[data-f=open] .ach.has { display: none }
+
+/* mythic: a slow shine around the ones that have it */
+.ach.has.r-mythic .ach-ico, .show.r-mythic .show-ico { background: conic-gradient(from var(--spin, 0deg), var(--sakura), var(--violet), var(--sky), var(--sakura)); animation: spin 6s linear infinite }
+@property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg }
+@keyframes spin { to { --spin: 360deg } }
+@media (prefers-reduced-motion: reduce) { .ach.has.r-mythic .ach-ico, .show.r-mythic .show-ico { animation: none } }

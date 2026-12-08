@@ -208,6 +208,7 @@ func (s *Server) econTexts(ctx context.Context) []econText {
 		{Key: "txt_first", Label: "Wenn jemand als Erstes im Chat ist", Hint: "{user}, {amount}, {currency}", Switch: "econ_say_first"},
 		{Key: "txt_hype", Label: "Wenn ein Hype Train losgeht", Hint: "{mult}, {currency}. Als Ankündigung im Chat.", Switch: "econ_say_hype"},
 		{Key: "txt_hype_end", Label: "Wenn der Hype Train vorbei ist", Hint: "{level}, {mult}, {currency}", Switch: "econ_say_hype", Follows: true},
+		{Key: "txt_mythic", Label: "Wenn jemand ein mythisches Achievement freischaltet", Hint: "{user}, {achievement}, {people} (\"3 Leute\"), {count} (nur die Zahl)", Switch: "econ_say_mythic"},
 	}
 	for i := range ts {
 		ts[i].Default = bot.TextDefault(ts[i].Key)

@@ -1,0 +1,64 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/profil.css?v={{.Version}}"><link rel="stylesheet" href="/static/css/ich.css?v={{.Version}}">{{end}}
+{{define "body"}}
+{{template "world" .}}
+{{template "bar" .}}
+{{with .Data}}
+<main class="page pf ich" data-csrf="{{$.MeCSRF}}">
+  <section class="pf-hero card ich-hero" data-in{{if .V.Color}} data-color="{{.V.Color}}"{{end}}>
+    <div class="pf-av av">{{if .V.Avatar}}<img src="{{.V.Avatar}}" alt="" width="128" height="128">{{else}}{{initial .V.Display}}{{end}}</div>
+    <div class="pf-who">
+      <h1>Hallo {{.V.Display}}</h1>
+      <p class="pf-meta"><span>Das hier siehst nur du.</span></p>
+    </div>
+    <div class="ich-actions">
+      {{if and .Known (not .V.Hidden)}}<a class="btn c-sky" href="/p/@{{.V.Login}}">Mein Profil</a>{{end}}
+      <form method="post" action="/abmelden"><input type="hidden" name="csrf" value="{{$.MeCSRF}}"><button class="btn ghost c-coral" type="submit">Abmelden</button></form>
+    </div>
+  </section>
+
+  {{if not .Known}}
+  <section class="card ich-empty" data-in>
+    <h2>Noch nichts da</h2>
+    <p>HidekoBot hat dich noch nicht in Kazus Chat gesehen. Schreib einmal etwas, wenn sie live ist, dann geht es hier los: {{.Currency}}, Achievements, deine Statistik.</p>
+    <a class="btn primary c-sakura" href="https://www.twitch.tv/kazumihideko" rel="noopener">{{template "twitchglyph"}}Zu Kazus Stream</a>
+  </section>
+  {{else}}
+  <div class="pf-stats ich-stats" data-in>
+    {{range .Stats}}<div class="pf-stat card c-{{.Tone}}"><span class="k">{{.Label}}</span><span class="v">{{.Value}}</span></div>{{end}}
+  </div>
+
+  <section class="card ich-box" data-in>
+    <header class="ich-h">
+      <div><h2>Vitrine</h2><p>Bis zu sechs Achievements, die ganz oben auf deinem Profil stehen. Ohne Auswahl zeigt das Profil deine seltensten.</p></div>
+      <div class="ich-save"><span id="vit-n">{{len .Picked}} / 6</span><button class="btn primary c-mint" type="button" id="vit-save" disabled>Speichern</button></div>
+    </header>
+    {{if .Unlocked}}<ul class="vitrine" id="vitrine">{{range .Unlocked}}<li><button class="bchip r-{{.Tone}}" type="button" aria-pressed="{{index $.Data.Picked .ID}}" data-ach="{{.ID}}" title="{{.About}}">{{template "bicon" .Icon}}<span>{{.Name}}</span></button></li>{{end}}</ul>
+    {{else}}<p class="hint">Sobald du dein erstes Achievement hast, kannst du hier auswählen.</p>{{end}}
+  </section>
+
+  {{if .Ach.Next}}<section class="card ich-box" data-in>
+    <header class="ich-h"><div><h2>Fast geschafft</h2><p>Die Achievements, bei denen dir am wenigsten fehlt.</p></div></header>
+    <ul class="achs">{{range .Ach.Next}}{{template "ach-card" .}}{{end}}</ul>
+  </section>{{end}}
+
+  <div class="pf-two" data-in>
+    <section class="pf-col card">
+      <h2>Deine Streams</h2>
+      {{if .Streams}}<table class="ich-table">
+        <thead><tr><th>Stream</th><th>Zugeschaut</th><th>{{.Currency}}</th></tr></thead>
+        <tbody>{{range .Streams}}<tr><td>{{.When}}</td><td>{{.Minutes}}</td><td>{{.Tokens}}</td></tr>{{end}}</tbody>
+      </table>{{else}}<p class="pf-empty">Noch kein Stream gezählt.</p>{{end}}
+    </section>
+    <section class="pf-col card pf-hist">
+      <h2>Alle Buchungen</h2>
+      {{if .History}}<ol>{{range .History}}<li><time>{{.When}}</time><span>{{.What}}</span><b class="{{if lt .Amount 0}}out{{else}}in{{end}}">{{if ge .Amount 0}}+{{end}}{{num .Amount}}</b></li>{{end}}</ol>
+      {{else}}<p class="pf-empty">Noch keine.</p>{{end}}
+    </section>
+  </div>
+  {{end}}
+</main>
+{{end}}
+{{template "footer" .}}
+{{end}}
+{{define "scene"}}{{template "worldjs" .}}{{end}}
+{{define "js"}}<script src="/static/js/profil.js?v={{.Version}}" defer></script>{{end}}

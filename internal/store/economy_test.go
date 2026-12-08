@@ -113,7 +113,7 @@ func TestImportSearchRoles(t *testing.T) {
 	for _, b := range bs {
 		ids += b.ID + " "
 	}
-	if ids != "h10 h50 h100 early " {
+	if ids != "early " {
 		t.Fatalf("badges: %q", ids)
 	}
 	// _ is a literal underscore in the search, not a wildcard
@@ -135,7 +135,18 @@ func TestImportSearchRoles(t *testing.T) {
 	s.ResetEconomy(ctx)
 	v, _ = s.ViewerByID(ctx, "1")
 	bs, _ = s.BadgesOf(ctx, "1")
-	if v.Tokens != 0 || v.ImportedMin != 10480 || v.Role != "ignore" || len(bs) != 4 {
+	if v.Tokens != 0 || v.ImportedMin != 10480 || v.Role != "ignore" || len(bs) != 1 {
 		t.Fatalf("after reset: %+v %+v", v, bs)
+	}
+}
+
+func TestStreamsFromBookings(t *testing.T) {
+	s, ctx := mem(t), context.Background()
+	a := Who{"1", "a", "A"}
+	for _, ref := range []string{"hello:s1:1", "stream:s1:1", "stream:s2:1", "hello:test-2026-12-08:1"} {
+		s.Book(ctx, Entry{Who: a, Amount: 1, Reason: "stream", Ref: ref})
+	}
+	if f := s.Facts(ctx, "1", time.Now()); f["streams"] != 3 {
+		t.Fatalf("streams: %d", f["streams"])
 	}
 }

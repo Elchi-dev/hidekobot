@@ -85,6 +85,9 @@ func (b *Bot) onChat(ctx context.Context, m ChatMessage) {
 		return
 	}
 	who := b.econChat(ctx, st, m)
+	if !knownBots[m.ChatterLogin] && !who.Excluded {
+		b.moments(ctx, m, who)
+	}
 	line := Line{At: b.now(), User: m.ChatterName, Text: m.Message.Text}
 	rank := m.rank(who.Role)
 	text := strings.TrimSpace(m.Message.Text)
@@ -117,6 +120,9 @@ func (b *Bot) onChat(ctx context.Context, m ChatMessage) {
 		line.Note = fmt.Sprintf("!%s hat noch %d s Cooldown", cmd.Name, int(math.Ceil(wait.Seconds())))
 		b.addLine(line)
 		return
+	}
+	if !who.Excluded {
+		defer b.usedCommand(ctx, m, cmd)
 	}
 	switch {
 	case cmd.Builtin && cmd.Name == "so":

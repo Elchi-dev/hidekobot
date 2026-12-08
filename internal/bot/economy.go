@@ -69,6 +69,7 @@ var textDefaults = map[string]string{
 	"txt_first":    "{user} ist heute als Erstes im Chat! +{amount} {currency}",
 	"txt_hype":     "Hype Train! Solange er fährt, gibt es {mult}-fach {currency} fürs Zuschauen und Chatten.",
 	"txt_hype_end": "Der Hype Train ist durch, Level {level}! Danke euch allen.",
+	"txt_mythic":   "{user} hat „{achievement}“ freigeschaltet! Mythisch, das haben bisher nur {people}.",
 }
 
 func (b *Bot) text(ctx context.Context, key string, vars map[string]string) string {
@@ -97,6 +98,7 @@ type liveState struct {
 	ID, Previous string
 	Live         bool
 	Test         bool
+	Started      time.Time
 }
 
 // earning returns the stream that earns right now: Kazu's live stream, or in test mode a
@@ -138,7 +140,7 @@ func (b *Bot) checkStream(ctx context.Context, s Status) {
 		return
 	}
 	prev, _ := b.st.StartStream(ctx, info.ID, info.StartedAt)
-	b.setStream(liveState{ID: info.ID, Previous: prev, Live: true})
+	b.setStream(liveState{ID: info.ID, Previous: prev, Live: true, Started: info.StartedAt})
 }
 
 func (b *Bot) setStream(l liveState) {
@@ -216,6 +218,17 @@ func (b *Bot) payWatchers(ctx context.Context) error {
 		b.st.Book(ctx, store.Entry{Who: w, Amount: amount * mult, Reason: "stream", Ref: "stream:" + ls.ID + ":" + w.ID, Note: note, Add: true})
 		b.streak(ctx, ls, w)
 		b.st.EarnedBadges(ctx, w.ID)
+		if mins := b.st.WatchedStream(ctx, ls.ID, w.ID, 5); mins >= 360 {
+			b.unlock(ctx, w.ID, w.Display, "marathon")
+		} else if mins >= 180 {
+			b.unlock(ctx, w.ID, w.Display, "three")
+		}
+		if hype {
+			b.mu.Lock()
+			b.hypers[w.ID] = w.Display
+			b.mu.Unlock()
+		}
+		b.achieve(ctx, w.ID, w.Display, false)
 		if checks < 50 && b.followCheck(ctx, st, v) {
 			checks++
 		}
@@ -235,7 +248,11 @@ func streamNote(ls liveState, at time.Time) string {
 // streak counts a viewer into the stream and pays for coming back.
 func (b *Bot) streak(ctx context.Context, ls liveState, w store.Who) {
 	n, fresh, err := b.st.Present(ctx, w.ID, ls.ID, ls.Previous)
-	if err != nil || !fresh || n < 2 {
+	if err != nil || !fresh {
+		return
+	}
+	b.st.Incr(ctx, w.ID, "streams", 1)
+	if n < 2 {
 		return
 	}
 	bonus := min(b.rate(ctx, "econ_streak_step")*int64(n-1), b.rate(ctx, "econ_streak_max"))
@@ -282,6 +299,13 @@ func (b *Bot) econChat(ctx context.Context, st Status, m ChatMessage) store.View
 	if fresh, _, _ := b.st.Book(ctx, store.Entry{Who: w, Amount: b.rate(ctx, "econ_hello"), Reason: "hello", Ref: "hello:" + ls.ID + ":" + w.ID, Note: "Erste Nachricht im Stream"}); fresh {
 		b.streak(ctx, ls, w)
 		if b.st.ClaimFirst(ctx, ls.ID, w.ID) {
+			if ls.Previous != "" && b.st.FirstChatter(ctx, ls.Previous) == w.ID {
+				if b.st.Incr(ctx, w.ID, "first_run", 1) >= 3 {
+					b.unlock(ctx, w.ID, m.ChatterName, "triplefirst")
+				}
+			} else {
+				b.st.SetStat(ctx, w.ID, "first_run", 1)
+			}
 			bonus := b.rate(ctx, "econ_first")
 			b.st.Book(ctx, store.Entry{Who: w, Amount: bonus, Reason: "first", Ref: "first:" + ls.ID, Note: "Als Erstes im Chat"})
 			b.st.Grant(ctx, w.ID, "first", "")
@@ -381,11 +405,16 @@ func (b *Bot) econEvent(ctx context.Context, typ, id string, raw json.RawMessage
 		json.Unmarshal(raw, &e)
 		if st := b.Status(); !st.TestMode && e.ID != "" {
 			prev, _ := b.st.StartStream(ctx, e.ID, e.StartedAt)
-			b.setStream(liveState{ID: e.ID, Previous: prev, Live: true})
+			b.setStream(liveState{ID: e.ID, Previous: prev, Live: true, Started: e.StartedAt})
 			b.addLine(Line{At: b.now(), User: "Twitch", Text: "Stream ist live", Note: "Ab jetzt gibt es " + cur})
 		}
 	case "stream.offline":
 		if ls, ok := b.earning(); ok && !ls.Test {
+			for _, id := range b.st.StillThere(ctx, ls.ID, b.now().Add(-6*time.Minute)) {
+				if v, err := b.st.ViewerByID(ctx, id); err == nil {
+					b.unlock(ctx, id, v.Display, "tillend")
+				}
+			}
 			b.st.EndStream(ctx, ls.ID, b.now())
 			b.setStream(liveState{})
 			b.addLine(Line{At: b.now(), User: "Twitch", Text: "Stream ist offline"})
@@ -401,6 +430,7 @@ func (b *Bot) econEvent(ctx context.Context, typ, id string, raw json.RawMessage
 			}
 			b.st.Book(ctx, store.Entry{Who: e.who(), Amount: b.rate(ctx, "econ_follow"), Reason: "follow", Ref: "follow:" + e.ID, Note: "Gefolgt"})
 			b.st.Followed(ctx, e.ID, e.At, b.now())
+			b.achieve(ctx, e.ID, e.Name, false)
 		}
 	case "channel.cheer":
 		var e struct {
@@ -409,16 +439,22 @@ func (b *Bot) econEvent(ctx context.Context, typ, id string, raw json.RawMessage
 			Bits      int64
 		}
 		if json.Unmarshal(raw, &e) == nil && !e.Anonymous && e.ID != "" && e.Bits > 0 {
-			b.st.Book(ctx, store.Entry{Who: e.who(), Amount: e.Bits * b.rate(ctx, "econ_bit"), Reason: "bits", Ref: "bits:" + id, Note: fmt.Sprintf("%d Bits", e.Bits)})
+			if fresh, _, _ := b.st.Book(ctx, store.Entry{Who: e.who(), Amount: e.Bits * b.rate(ctx, "econ_bit"), Reason: "bits", Ref: "bits:" + id, Note: fmt.Sprintf("%d Bits", e.Bits)}); fresh {
+				b.st.Incr(ctx, e.ID, "bits", e.Bits)
+			}
+			b.achieve(ctx, e.ID, e.Name, false)
 		}
 	case "channel.subscribe", "channel.subscription.message":
 		var e struct {
 			eventUser
-			Tier string `json:"tier"`
+			Tier   string `json:"tier"`
+			Months int64  `json:"cumulative_months"`
 		}
 		if json.Unmarshal(raw, &e) == nil && e.ID != "" {
 			b.st.Book(ctx, store.Entry{Who: e.who(), Amount: tierRate(ctx, b, e.Tier), Reason: "sub", Ref: "sub:" + e.ID + ":" + month, Note: "Abo " + tierName(e.Tier)})
 			b.st.Grant(ctx, e.ID, "sub", "")
+			b.st.Raise(ctx, e.ID, "sub_months", max(1, e.Months))
+			b.achieve(ctx, e.ID, e.Name, false)
 		}
 	case "channel.subscription.gift":
 		var e struct {
@@ -429,7 +465,10 @@ func (b *Bot) econEvent(ctx context.Context, typ, id string, raw json.RawMessage
 		}
 		if json.Unmarshal(raw, &e) == nil && !e.Anonymous && e.ID != "" && e.Total > 0 {
 			per := b.rate(ctx, "econ_gift") * tierRate(ctx, b, e.Tier) / max(1, b.rate(ctx, "econ_sub1"))
-			b.st.Book(ctx, store.Entry{Who: e.who(), Amount: e.Total * per, Reason: "gift", Ref: "gift:" + id, Note: fmt.Sprintf("%d Abos verschenkt", e.Total)})
+			if fresh, _, _ := b.st.Book(ctx, store.Entry{Who: e.who(), Amount: e.Total * per, Reason: "gift", Ref: "gift:" + id, Note: fmt.Sprintf("%d Abos verschenkt", e.Total)}); fresh {
+				b.st.Incr(ctx, e.ID, "gifted", e.Total)
+			}
+			b.achieve(ctx, e.ID, e.Name, false)
 		}
 	case "channel.hype_train.begin", "channel.hype_train.end":
 		on := typ == "channel.hype_train.begin"
@@ -450,6 +489,17 @@ func (b *Bot) econEvent(ctx context.Context, typ, id string, raw json.RawMessage
 				b.announce(ctx, st, b.text(ctx, "txt_hype", map[string]string{"mult": strconv.FormatInt(mult, 10)}))
 			}
 		case !on && was:
+			b.mu.Lock()
+			riders := b.hypers
+			b.hypers = map[string]string{}
+			b.mu.Unlock()
+			for rid, rname := range riders {
+				b.st.Incr(ctx, rid, "hype", 1)
+				if e.Level >= 5 {
+					b.unlock(ctx, rid, rname, "hypelvl5")
+				}
+				b.achieve(ctx, rid, rname, false)
+			}
 			if b.on(ctx, "econ_say_hype") && mult > 1 {
 				b.announce(ctx, st, b.text(ctx, "txt_hype_end", map[string]string{"level": strconv.Itoa(max(1, e.Level)), "mult": strconv.FormatInt(mult, 10)}))
 			}
@@ -538,6 +588,11 @@ func (b *Bot) give(ctx context.Context, st Status, c store.Command, m ChatMessag
 	}
 	b.tokensChanged()
 	b.answer(ctx, st, c, m, b.fill(ctx, c.Response, m, to.Display, map[string]string{"amount": thousands(amount)}), false)
+	if left, _ := b.st.Balance(ctx, m.ChatterID); left == 0 {
+		b.unlock(ctx, m.ChatterID, m.ChatterName, "broke")
+	}
+	b.achieve(ctx, m.ChatterID, m.ChatterName, false)
+	b.achieve(ctx, to.ID, to.Display, false)
 	return fmt.Sprintf("%s an %s", thousands(amount), to.Display)
 }
 

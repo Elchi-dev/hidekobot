@@ -30,6 +30,7 @@ var assets embed.FS
 const (
 	sessionCookie = "__Host-hideko"
 	oauthCookie   = "__Host-hideko-oauth"
+	meCookie      = "__Host-hideko-me" // a viewer signed in on the site; panel access is the other cookie
 	themeCookie   = "hideko-theme"
 	sessionTTL    = 30 * 24 * time.Hour
 )
@@ -62,6 +63,11 @@ type Server struct {
 	badges    map[string]twitch.ChatBadge // Twitch chat badge pictures, "set/id"
 	badgesAt  time.Time
 	importing sync.Mutex
+
+	achMu    sync.Mutex
+	achN     map[string]int
+	achTotal int
+	achAt    time.Time
 }
 
 func New(cfg *config.Config, st *store.Store, tw *twitch.Client, box *secret.Box, log *slog.Logger) (*Server, error) {
@@ -100,6 +106,13 @@ func (s *Server) sessName() string {
 	return "hideko"
 }
 
+func (s *Server) meName() string {
+	if s.cfg.Secure() {
+		return meCookie
+	}
+	return "hideko-me"
+}
+
 func (s *Server) oauthName() string {
 	if s.cfg.Secure() {
 		return oauthCookie
@@ -122,6 +135,7 @@ func (s *Server) parseTemplates() error {
 		"int64":    func(n int) int64 { return int64(n) },
 		"roleName": func(r string) string { return roleNames[r] },
 		"div":      func(a, b int64) int64 { return a / max(b, 1) },
+		"minus":    func(a, b int) int { return a - b },
 		"initial": func(s string) string {
 			for _, r := range s {
 				return strings.ToUpper(string(r))
@@ -179,6 +193,10 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /auth/connect/{kind}", s.connect)
 	m.HandleFunc("GET /auth/callback", s.callback)
 	m.HandleFunc("POST /auth/logout", s.logout)
+	m.HandleFunc("GET /anmelden", s.signIn)
+	m.HandleFunc("POST /abmelden", s.signOut)
+	m.HandleFunc("GET /ich", s.mePage)
+	m.HandleFunc("POST /ich/vitrine", s.saveShowcase)
 	m.HandleFunc("POST /panel/disconnect/{kind}", s.disconnect)
 	m.HandleFunc("POST /theme", s.setTheme)
 	m.HandleFunc("GET /api/v1/leaderboard", s.apiLeaderboard)
@@ -253,6 +271,10 @@ type view struct {
 	User                              *store.User
 	Role                              string
 	CSRF                              string
+	Path                              string      // the page's own path, to come back to after signing in
+	Me                                *store.User // the viewer signed in on the site, on every page
+	MeCSRF                            string
+	MePanel                           bool // that viewer may open the panel
 	Data                              any
 }
 
@@ -270,7 +292,14 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 		return
 	}
 	v.Page, v.Theme, v.Version, v.Base = page, s.theme(r), s.cfg.Commit, s.cfg.PublicURL
-	v.Under = !(page == "start" || page == "befehle" || page == "rangliste" || page == "profil" || page == "missing")
+	v.Path = localBack(r.URL.Path)
+	if me, tok := s.viewer(r); me != nil {
+		v.Me, v.MeCSRF = me, csrfFor(tok)
+		if role, err := s.roleOf(r.Context(), *me); err == nil && role != RoleNone {
+			v.MePanel = true
+		}
+	}
+	v.Under = !(page == "start" || page == "befehle" || page == "rangliste" || page == "profil" || page == "ich" || page == "missing")
 	if v.Version == "" {
 		v.Version = "dev"
 	}

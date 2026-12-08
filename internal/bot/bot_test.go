@@ -209,7 +209,7 @@ func setup(t *testing.T) (*Bot, *fake, *store.Store) {
 func (b *Bot) post(t *testing.T, typ, id string, payload any) *httptest.ResponseRecorder {
 	t.Helper()
 	body, _ := json.Marshal(payload)
-	ts := time.Now().UTC().Format(time.RFC3339Nano)
+	ts := b.now().UTC().Format(time.RFC3339Nano)
 	m := hmac.New(sha256.New, []byte(b.secret))
 	m.Write([]byte(id + ts))
 	m.Write(body)
@@ -264,7 +264,7 @@ func TestTestModeSubscribesToItsOwnChat(t *testing.T) {
 			t.Fatal("old test mode subscription kept")
 		}
 	}
-	if s := b.Status(); s.TestMode || s.Channel != "kazumihideko" || len(f.subs) != 12 {
+	if s := b.Status(); s.TestMode || s.Channel != "kazumihideko" || len(f.subs) != 13 {
 		t.Fatalf("after connect: %+v %d", s, len(f.subs))
 	}
 }

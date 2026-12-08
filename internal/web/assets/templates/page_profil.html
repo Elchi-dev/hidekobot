@@ -12,25 +12,40 @@
       {{if .V.Bio}}<p class="pf-bio">{{.V.Bio}}</p>{{end}}
     </div>
     <a class="btn c-sakura pf-tw" href="https://www.twitch.tv/{{.V.Login}}" rel="noopener">{{template "twitchglyph"}}Auf Twitch</a>
-    <div class="pf-foot">
+    {{if or .Badges .TwBadges .V.Color}}<div class="pf-foot">
       <ul class="pf-badges" data-live="badges">{{range .Badges}}<li class="pb c-{{.Tone}}" title="{{.About}}">{{template "bicon" .Icon}}{{.Name}}</li>{{end}}</ul>
       {{if or .TwBadges .V.Color}}<div class="pf-chat" aria-label="So steht {{.V.Display}} im Chat"><span class="pf-chat-k">Im Chat</span><span class="tw-line">{{range .TwBadges}}<img src="{{.Image}}" alt="{{.Title}}" title="{{.Title}}" width="18" height="18" loading="lazy">{{end}}<b{{if .V.Color}} data-color="{{.V.Color}}"{{end}}>{{.V.Display}}</b></span></div>{{end}}
-    </div>
+    </div>{{end}}
   </section>
 
   <div class="pf-stats" data-live="stats" data-in>
     {{range .Stats}}<div class="pf-stat card c-{{.Tone}}"><span class="k">{{.Label}}</span><span class="v">{{.Value}}{{if .Unit}}<small>{{.Unit}}</small>{{end}}</span></div>{{end}}
   </div>
 
-  <div class="pf-two" data-in>
-    <section class="pf-col card pf-coll">
-      <h2>Abzeichen</h2>
-      <ul data-live="collection">{{range .Collection}}<li class="bc c-{{.Tone}}{{if not .Has}} todo{{end}}">
-        <span class="bc-ico">{{template "bicon" .Icon}}</span>
-        <span class="bc-t"><b>{{.Name}}</b><small>{{if .Has}}{{.About}}, seit {{.When}}{{else if .Left}}{{.Left}}{{else}}{{.About}}{{end}}</small>{{if and (not .Has) .Progress}}<span class="meter" role="progressbar" aria-valuenow="{{.Progress}}" aria-valuemin="0" aria-valuemax="100" aria-label="{{.Name}}" data-p="{{.Progress}}"><i></i></span>{{end}}</span>
-      </li>{{end}}</ul>
-    </section>
+  <section class="pf-ach card" data-in data-f="{{if .Ach.Have}}have{{else}}all{{end}}">
+    <header class="ach-head">
+      <div>
+        <h2>Achievements</h2>
+        <p><b>{{.Ach.Have}}</b> von {{.Ach.Of}} freigeschaltet</p>
+      </div>
+      <div class="ach-total" aria-hidden="true"><span class="meter big" data-p="{{.Ach.Pct}}"><i></i></span><b>{{.Ach.Pct}} %</b></div>
+      <ul class="rars">{{range .Ach.ByRarity}}<li class="r-{{.Tone}}"><i class="rar">{{.Name}}</i><b>{{.Have}}</b><small>/{{.Of}}</small></li>{{end}}</ul>
+    </header>
+    {{if .Ach.Showcase}}<ul class="showcase" data-live="showcase">{{range .Ach.Showcase}}{{template "ach-show" .}}{{end}}</ul>{{end}}
+    <div class="ach-filter" role="group" aria-label="Zeigen">
+      <button class="chip" type="button" data-f="have" aria-pressed="{{if .Ach.Have}}true{{else}}false{{end}}">Freigeschaltet <span>{{.Ach.Have}}</span></button>
+      <button class="chip" type="button" data-f="open" aria-pressed="false">Noch offen <span>{{minus .Ach.Of .Ach.Have}}</span></button>
+      <button class="chip" type="button" data-f="all" aria-pressed="{{if .Ach.Have}}false{{else}}true{{end}}">Alle <span>{{.Ach.Of}}</span></button>
+    </div>
+    <div class="ach-groups" data-live="achievements">
+      {{range .Ach.Groups}}<section class="ach-group" data-have="{{.Have}}" data-of="{{.Of}}">
+        <h3>{{.Name}} <small>{{.Have}} / {{.Of}}</small></h3>
+        <ul class="achs">{{range .Cards}}{{template "ach-card" .}}{{end}}</ul>
+      </section>{{end}}
+    </div>
+  </section>
 
+  <div class="pf-two" data-in>
     <section class="pf-col card pf-twcard">
       <h2>Auf Twitch</h2>
       {{if or .Facts .V.Color}}<dl class="facts">{{range .Facts}}<div><dt>{{.Label}}</dt><dd>{{.Value}}{{if .Sub}}<small>{{.Sub}}</small>{{end}}</dd></div>{{end}}
@@ -40,14 +55,13 @@
       <ul class="twb">{{range .TwBadges}}<li><img src="{{.Image}}" alt="" width="36" height="36" loading="lazy"><span>{{.Title}}</span></li>{{end}}</ul>{{end}}
       {{if not (or .Facts .TwBadges .V.Color)}}<p class="pf-empty">Sobald {{.V.Display}} im Chat schreibt, steht hier mehr.</p>{{end}}
     </section>
+    <section class="pf-col card pf-hist">
+      <h2>Verlauf</h2>
+      <div data-live="history">{{if .History}}<ol>
+        {{range .History}}<li><time>{{.When}}</time><span>{{.What}}</span><b class="{{if lt .Amount 0}}out{{else}}in{{end}}">{{if ge .Amount 0}}+{{end}}{{num .Amount}}</b></li>{{end}}
+      </ol>{{else}}<p class="pf-empty">Noch nichts passiert. {{$.Data.Currency}} gibt es fürs Zuschauen und Chatten, wenn Kazu live ist.</p>{{end}}</div>
+    </section>
   </div>
-
-  <section class="pf-hist card" data-in>
-    <h2>Verlauf</h2>
-    <div data-live="history">{{if .History}}<ol>
-      {{range .History}}<li><time>{{.When}}</time><span>{{.What}}</span><b class="{{if lt .Amount 0}}out{{else}}in{{end}}">{{if ge .Amount 0}}+{{end}}{{num .Amount}}</b></li>{{end}}
-    </ol>{{else}}<p class="pf-empty">Noch nichts passiert. {{$.Data.Currency}} gibt es fürs Zuschauen und Chatten, wenn Kazu live ist.</p>{{end}}</div>
-  </section>
 </main>
 {{end}}
 {{template "footer" .}}

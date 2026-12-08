@@ -131,6 +131,8 @@ func (b *Bot) event(ctx context.Context, typ, id string, raw json.RawMessage) {
 			return
 		}
 		b.onChat(ctx, m)
+	case "channel.raid":
+		b.onRaid(ctx, raw)
 	case "channel.moderator.add", "channel.moderator.remove":
 		if b.onModerators != nil {
 			b.onModerators(ctx)

@@ -42,6 +42,7 @@ type Viewer struct {
 	TwCreated   int64  `json:"twCreated"`
 	Bio         string `json:"bio"`
 	ProfileAt   int64  `json:"-"`
+	Showcase    string `json:"-"`
 	Rank        int    `json:"rank"`
 }
 
@@ -49,12 +50,12 @@ type Viewer struct {
 func (v Viewer) Minutes() int64 { return v.WatchMin + v.ImportedMin }
 
 const viewerCols = `user_id, login, display, avatar, tokens, watch_min, imported_min, messages, first_seen, last_seen, last_chat, streak, best_streak, last_stream, firsts, roles, excluded, hidden,
-	role, color, tw_badges, followed_at, follow_checked, tw_created, bio, profile_at`
+	role, color, tw_badges, followed_at, follow_checked, tw_created, bio, profile_at, showcase`
 
 func scanViewer(row interface{ Scan(...any) error }) (Viewer, error) {
 	var v Viewer
 	err := row.Scan(&v.ID, &v.Login, &v.Display, &v.Avatar, &v.Tokens, &v.WatchMin, &v.ImportedMin, &v.Messages, &v.FirstSeen, &v.LastSeen, &v.LastChat, &v.Streak, &v.BestStreak, &v.LastStream, &v.Firsts, &v.Roles, &v.Excluded, &v.Hidden,
-		&v.Role, &v.Color, &v.TwBadges, &v.FollowedAt, &v.FollowCheck, &v.TwCreated, &v.Bio, &v.ProfileAt)
+		&v.Role, &v.Color, &v.TwBadges, &v.FollowedAt, &v.FollowCheck, &v.TwCreated, &v.Bio, &v.ProfileAt, &v.Showcase)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, ErrNotFound
 	}
@@ -420,6 +421,10 @@ func (s *Store) ResetEconomy(ctx context.Context) error {
 	for _, q := range []string{
 		`DELETE FROM ledger`,
 		`DELETE FROM streams`,
+		`DELETE FROM viewer_stats`,
+		`DELETE FROM stream_watch`,
+		`DELETE FROM unlocks`,
+		`DELETE FROM used_commands`,
 		`DELETE FROM viewer_badges WHERE badge_id IN (SELECT id FROM badges WHERE kind = 'auto')`,
 		`UPDATE viewers SET tokens = 0, watch_min = 0, messages = 0, streak = 0, best_streak = 0, last_stream = '', firsts = 0, first_seen = 0, last_seen = 0, last_chat = 0, follow_checked = 0`,
 	} {
@@ -448,23 +453,11 @@ func (s *Store) ResetEconomy(ctx context.Context) error {
 	return nil
 }
 
-// HourBadges are the watch time steps; Next says how far the next one is.
-var HourBadges = []struct {
-	Hours int64
-	ID    string
-}{{10, "h10"}, {50, "h50"}, {100, "h100"}, {250, "h250"}}
-
-// EarnedBadges grants the badges that follow from the numbers: watch hours, the import.
+// EarnedBadges grants the badges that follow from the numbers: the import.
 func (s *Store) EarnedBadges(ctx context.Context, id string) {
-	var watch, imported int64
-	if err := s.db.QueryRowContext(ctx, `SELECT watch_min, imported_min FROM viewers WHERE user_id = ?`, id).Scan(&watch, &imported); err != nil {
+	var imported int64
+	if err := s.db.QueryRowContext(ctx, `SELECT imported_min FROM viewers WHERE user_id = ?`, id).Scan(&imported); err != nil {
 		return
-	}
-	h := (watch + imported) / 60
-	for _, b := range HourBadges {
-		if h >= b.Hours {
-			s.Grant(ctx, id, b.ID, "")
-		}
 	}
 	if imported > 0 {
 		s.Grant(ctx, id, "early", "")

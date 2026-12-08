@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
@@ -27,27 +26,19 @@ type profileStat struct {
 
 type twBadge struct{ Title, Image string }
 
-type badgeCard struct {
-	store.Badge
-	Has      bool
-	When     string
-	Progress int    // percent, for badges on the way
-	Left     string // what is missing, "Noch 7 Stunden"
-}
-
 type profileFact struct{ Label, Value, Sub string }
 
 type profileData struct {
-	V          store.Viewer
-	Badges     []store.Badge
-	Collection []badgeCard
-	Stats      []profileStat
-	Facts      []profileFact
-	TwBadges   []twBadge
-	History    []profileRow
-	Currency   string
-	Since      string
-	Seen       string
+	V        store.Viewer
+	Badges   []store.Badge
+	Ach      achSummary
+	Stats    []profileStat
+	Facts    []profileFact
+	TwBadges []twBadge
+	History  []profileRow
+	Currency string
+	Since    string
+	Seen     string
 }
 
 // what a booking says on the profile, when its note does not say it already
@@ -81,13 +72,13 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 	}
 	d := profileData{V: v, Currency: s.st.Setting(ctx, "currency", "Tokens")}
 	d.Badges, _ = s.st.BadgesOf(ctx, v.ID)
-	d.Collection = s.collection(ctx, v, d.Badges)
+	d.Ach = s.achievements(ctx, v, d.Currency)
 	d.TwBadges = s.twBadges(ctx, v.TwBadges)
 	if v.LastSeen > 0 {
 		d.Seen = ago(s.now(), time.Unix(v.LastSeen, 0))
 	}
 	d.Facts = s.facts(v)
-	hist, _ := s.st.History(ctx, v.ID, 30)
+	hist, _ := s.st.History(ctx, v.ID, 12)
 	for _, h := range hist {
 		what := h.Note
 		if what == "" {
@@ -152,51 +143,6 @@ func (s *Server) twBadges(ctx context.Context, raw string) []twBadge {
 			out = append(out, twBadge{Title: p.Title, Image: p.Image})
 		}
 	}
-	return out
-}
-
-// collection is every badge one can have on a profile: what someone has, and what is next.
-func (s *Server) collection(ctx context.Context, v store.Viewer, has []store.Badge) []badgeCard {
-	all, _ := s.st.AllBadges(ctx)
-	held := map[string]store.Badge{}
-	for _, b := range has {
-		held[b.ID] = b
-	}
-	hours := v.Minutes() / 60
-	var out []badgeCard
-	nextHour := true
-	for _, b := range all {
-		h, ok := held[b.ID]
-		c := badgeCard{Badge: b, Has: ok}
-		if ok {
-			c.When = time.Unix(h.At, 0).In(berlin).Format("02.01.2006")
-			out = append(out, c)
-			continue
-		}
-		switch {
-		case b.Kind != "auto" || b.ID == "early" || b.ID == "broadcaster" || b.ID == "mod" || b.ID == "vip" || b.ID == "sub":
-			continue // not something to work towards
-		case strings.HasPrefix(b.ID, "h"):
-			if !nextHour {
-				continue
-			}
-			nextHour = false
-			for _, hb := range store.HourBadges {
-				if hb.ID == b.ID {
-					c.Progress = int(min(100, hours*100/hb.Hours))
-					c.Left = fmt.Sprintf("Noch %s %s", thousands(hb.Hours-hours), map[bool]string{true: "Stunde", false: "Stunden"}[hb.Hours-hours == 1])
-				}
-			}
-		case b.ID == "streak10":
-			c.Progress = min(100, v.Streak*10)
-			c.Left = fmt.Sprintf("Noch %d %s am Stück", 10-v.Streak, streams(10-v.Streak))
-		case b.ID == "first":
-			c.Left = "Einmal als Erstes im Chat sein"
-		}
-		out = append(out, c)
-	}
-	// what someone has first, then what is next
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Has && !out[j].Has })
 	return out
 }
 

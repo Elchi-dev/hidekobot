@@ -137,6 +137,8 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	switch st.Purpose {
 	case "login":
 		s.finishLogin(w, r, me)
+	case "me":
+		s.finishSignIn(w, r, me, st.Back)
 	case "bot", "channel":
 		s.finishConnect(w, r, st.Purpose, st.Back, me, tok)
 	default:
@@ -177,6 +179,7 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, me twitch.U
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: s.sessName(), Value: token, Path: "/", MaxAge: int(sessionTTL.Seconds()), HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
+	s.setViewerSession(w, r, u) // signed in to the panel means signed in on the site too
 	s.st.Audit(ctx, u.ID, "login", role)
 	if s.needsSetup(ctx, u) {
 		http.Redirect(w, r, "/panel/einrichtung", http.StatusFound)
@@ -324,10 +327,105 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(s.sessName()); err == nil {
 		if r.FormValue("csrf") == csrfFor(c.Value) {
 			s.st.DeleteSession(r.Context(), c.Value)
+			s.endViewerSession(w, r)
 		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: s.sessName(), Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
 	http.Redirect(w, r, "/panel", http.StatusSeeOther)
+}
+
+/* ---------- viewers: signing in on the site ---------- */
+
+// viewer returns who is signed in on the site (anyone with a Twitch account), or nil.
+func (s *Server) viewer(r *http.Request) (*store.User, string) {
+	c, err := r.Cookie(s.meName())
+	if err != nil || c.Value == "" {
+		return nil, ""
+	}
+	u, err := s.st.Session(r.Context(), c.Value, sessionTTL)
+	if err != nil {
+		return nil, ""
+	}
+	return &u, c.Value
+}
+
+// localBack accepts only a path on this site to return to after signing in.
+func localBack(p string) string {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\\r\n") || len(p) > 200 {
+		return ""
+	}
+	return p
+}
+
+// signIn sends a viewer to Twitch. It asks for no scopes: Twitch only says who they are.
+func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
+	back := localBack(r.URL.Query().Get("weiter"))
+	if me, _ := s.viewer(r); me != nil {
+		if back == "" {
+			back = "/ich"
+		}
+		http.Redirect(w, r, back, http.StatusFound)
+		return
+	}
+	s.startOAuth(w, r, "me", back, nil, false)
+}
+
+func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request, me twitch.User, back string) {
+	ctx := r.Context()
+	u := store.User{ID: me.ID, Login: me.Login, Display: me.Display, Avatar: me.Avatar}
+	if err := s.st.UpsertUser(ctx, u); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if s.cfg.IsOwnerLogin(me.Login) {
+		s.st.BindOwner(ctx, me.Login, me.ID)
+	}
+	if err := s.setViewerSession(w, r, u); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// owners and mods get the panel with the same sign-in
+	if role, err := s.roleOf(ctx, u); err == nil && role != RoleNone {
+		token := randomToken()
+		if s.st.CreateSession(ctx, token, u.ID, r.UserAgent(), sessionTTL) == nil {
+			http.SetCookie(w, &http.Cookie{Name: s.sessName(), Value: token, Path: "/", MaxAge: int(sessionTTL.Seconds()), HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
+		}
+	}
+	if back = localBack(back); back == "" {
+		back = "/ich"
+	}
+	http.Redirect(w, r, back, http.StatusFound)
+}
+
+func (s *Server) setViewerSession(w http.ResponseWriter, r *http.Request, u store.User) error {
+	token := randomToken()
+	if err := s.st.CreateSession(r.Context(), token, u.ID, r.UserAgent(), sessionTTL); err != nil {
+		return err
+	}
+	http.SetCookie(w, &http.Cookie{Name: s.meName(), Value: token, Path: "/", MaxAge: int(sessionTTL.Seconds()), HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
+	return nil
+}
+
+func (s *Server) endViewerSession(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(s.meName()); err == nil {
+		s.st.DeleteSession(r.Context(), c.Value)
+	}
+	http.SetCookie(w, &http.Cookie{Name: s.meName(), Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
+}
+
+// signOut ends the viewer's session and, if there is one, the panel session too.
+func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
+	_, tok := s.viewer(r)
+	if !s.sameOrigin(r) || tok == "" || r.FormValue("csrf") != csrfFor(tok) {
+		http.Error(w, "forbidden", 403)
+		return
+	}
+	s.endViewerSession(w, r)
+	if c, err := r.Cookie(s.sessName()); err == nil {
+		s.st.DeleteSession(r.Context(), c.Value)
+		http.SetCookie(w, &http.Cookie{Name: s.sessName(), Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (s *Server) disconnect(w http.ResponseWriter, r *http.Request) {

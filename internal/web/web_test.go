@@ -620,7 +620,7 @@ func TestUserAdmin(t *testing.T) {
 	if code, _ := call("/panel/api/nutzer/7/abzeichen", map[string]any{"badge": "developer", "on": true}); code != 400 {
 		t.Fatal("the developer badge was given away")
 	}
-	if code, _ := call("/panel/api/nutzer/7/abzeichen", map[string]any{"badge": "h10", "on": true}); code != 200 {
+	if code, _ := call("/panel/api/nutzer/7/abzeichen", map[string]any{"badge": "early", "on": true}); code != 200 {
 		t.Fatal("badge")
 	}
 	if res, _ := http.Get(e.srv.URL + "/p/@mia"); res.StatusCode != 404 {
