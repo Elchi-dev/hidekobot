@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -304,7 +305,12 @@ func TestKazuGetsTheWizardOnce(t *testing.T) {
 func TestEditCommands(t *testing.T) {
 	e := newEnv(t)
 	c := e.client()
-	e.signIn(c, "/auth/login", "elchi")
+	e.signIn(c, "/auth/login", "mod")
+	// the mod needs the channel's mod list; connect it as the owner first
+	owner := e.client()
+	e.signIn(owner, "/auth/login", "elchi")
+	e.signIn(owner, "/auth/connect/channel", "kazu")
+	e.signIn(c, "/auth/login", "mod")
 	u, _ := url.Parse(e.srv.URL)
 	var sess string
 	for _, ck := range c.Jar.Cookies(u) {
@@ -312,34 +318,63 @@ func TestEditCommands(t *testing.T) {
 			sess = ck.Value
 		}
 	}
-	post := func(path string, form url.Values) *http.Response {
-		req, _ := http.NewRequest("POST", e.srv.URL+path, strings.NewReader(form.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	call := func(path, csrf string, body any) (int, map[string]any) {
+		b, _ := json.Marshal(body)
+		req, _ := http.NewRequest("POST", e.srv.URL+path, bytes.NewReader(b))
+		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Origin", e.srv.URL)
+		req.Header.Set("X-CSRF", csrf)
 		res, err := c.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return res
+		var out map[string]any
+		json.NewDecoder(res.Body).Decode(&out)
+		res.Body.Close()
+		return res.StatusCode, out
 	}
-	form := url.Values{"csrf": {csrfFor(sess)}, "name": {"!dc"}, "kind": {"info"}, "summary": {"Kazus Discord"}, "response": {"discord.gg/abc"}, "level": {"everyone"}, "cooldown": {"10"}, "enabled": {"1"}}
-	if res := post("/panel/befehle", form); res.StatusCode != 303 {
-		t.Fatalf("create: %d %s", res.StatusCode, body(res))
+	// a live panel hears about the change
+	events, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(events, "GET", e.srv.URL+"/panel/events", nil)
+	stream, err := c.Do(req)
+	if err != nil || stream.StatusCode != 200 {
+		t.Fatalf("events: %v", err)
 	}
-	if cmd, err := e.st.Command(context.Background(), "dc"); err != nil || !cmd.Enabled {
-		t.Fatalf("created: %+v %v", cmd, err)
+	defer stream.Body.Close()
+	cmd := map[string]any{"name": "!dc", "kind": "info", "group": "Links", "summary": "Kazus Discord", "response": "discord.gg/abc", "level": "everyone", "cooldown": 10, "enabled": true}
+	if code, out := call("/panel/api/befehle", csrfFor(sess), cmd); code != 200 {
+		t.Fatalf("create: %d %v", code, out)
 	}
-	form.Set("csrf", "wrong")
-	if res := post("/panel/befehle/dc/loeschen", form); res.StatusCode != 403 {
-		t.Fatalf("delete without csrf: %d", res.StatusCode)
+	sc := bufio.NewScanner(stream.Body)
+	heard := false
+	for sc.Scan() {
+		if sc.Text() == "event: change" {
+			heard = true
+			break
+		}
 	}
-	form.Set("csrf", csrfFor(sess))
-	form.Set("summary", "")
-	if res := post("/panel/befehle/dc", form); res.StatusCode != 400 || !strings.Contains(body(res), "Die Beschreibung braucht") {
-		t.Fatalf("invalid update: %d", res.StatusCode)
+	if !heard {
+		t.Fatal("the panel was not told about the change")
 	}
-	if res := post("/panel/befehle/dc/loeschen", form); res.StatusCode != 303 {
-		t.Fatalf("delete: %d", res.StatusCode)
+	if code, _ := call("/panel/api/befehle/dc/schalten", "wrong", map[string]bool{"enabled": false}); code != 403 {
+		t.Fatalf("switch without csrf: %d", code)
+	}
+	if code, _ := call("/panel/api/befehle/dc/schalten", csrfFor(sess), map[string]bool{"enabled": false}); code != 200 {
+		t.Fatalf("switch: %d", code)
+	}
+	if got, _ := e.st.Command(context.Background(), "dc"); got.Enabled || got.Group != "Links" {
+		t.Fatalf("after switch: %+v", got)
+	}
+	cmd["summary"] = ""
+	if code, out := call("/panel/api/befehle/dc", csrfFor(sess), cmd); code != 400 || !strings.Contains(fmt.Sprint(out["problem"]), "Beschreibung") {
+		t.Fatalf("invalid update: %d %v", code, out)
+	}
+	if code, _ := call("/panel/api/befehle/lurk/loeschen", csrfFor(sess), nil); code != 404 {
+		t.Fatalf("deleted a builtin: %d", code)
+	}
+	if code, _ := call("/panel/api/befehle/dc/loeschen", csrfFor(sess), nil); code != 200 {
+		t.Fatalf("delete: %d", code)
 	}
 }
 

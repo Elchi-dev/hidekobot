@@ -3,7 +3,7 @@
 {{template "shell-start" .}}
 {{with .Data.Body}}
 <header class="ph"><h1>Verbindungen</h1><p>Der Bot-Account schreibt im Chat, der Kanal gibt ihm die Rechte dafür.</p></header>
-<div class="stack">
+<div class="stack" data-live="conns">
   {{range .Connections}}
   <section class="conn panelconn">
     <span class="conn-glyph {{.Kind}}">{{template "conn-glyph" .}}</span>

@@ -4,7 +4,7 @@
 {{with .Data.Body}}
 <header class="ph"><h1>Hallo {{$.User.Display}}</h1><p>So steht HidekoBot gerade da.</p></header>
 
-{{if not .ReadyForChat}}{{if $.Data.Owner}}
+<div data-live="callout">{{if not .ReadyForChat}}{{if $.Data.Owner}}
 <section class="callout">
   <img class="callout-img" src="/static/img/scene-{{if eq $.Theme "light"}}evening{{else}}night{{end}}.webp?v={{$.Version}}" alt="" width="1200" height="675">
   <div class="callout-t">
@@ -13,8 +13,9 @@
     <a class="btn primary c-sakura" href="/panel/einrichtung">Einrichtung öffnen</a>
   </div>
 </section>
-{{end}}{{end}}
+{{end}}{{end}}</div>
 
+<div data-live="tiles">
 <div class="tiles">
   {{range .Connections}}
   <a class="tile" href="/panel/verbindungen">
@@ -36,6 +37,7 @@
     <span class="tile-k">In der Rangliste</span>
     <span class="tile-v num">{{.Viewers}}</span>
   </a>
+</div>
 </div>
 {{end}}
 {{template "shell-end" .}}

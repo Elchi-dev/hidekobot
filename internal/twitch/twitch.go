@@ -142,6 +142,29 @@ func (c *Client) UserByLogin(ctx context.Context, login string) (User, error) {
 	return r.Data[0], nil
 }
 
+// UsersByLogin looks up to 100 users at once with the app token.
+func (c *Client) UsersByLogin(ctx context.Context, logins []string) ([]User, error) {
+	if len(logins) == 0 {
+		return nil, nil
+	}
+	app, err := c.AppToken(ctx)
+	if err != nil {
+		return nil, err
+	}
+	q := url.Values{}
+	for i, l := range logins {
+		if i == 100 {
+			break
+		}
+		q.Add("login", l)
+	}
+	var r struct{ Data []User }
+	if err := c.do(ctx, http.MethodGet, c.APIBase+"/users?"+q.Encode(), app, nil, "", &r); err != nil {
+		return nil, err
+	}
+	return r.Data, nil
+}
+
 type Mod struct {
 	ID      string `json:"user_id"`
 	Login   string `json:"user_login"`

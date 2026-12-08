@@ -319,17 +319,24 @@ func (s *Store) DeleteToken(ctx context.Context, kind string) error {
 /* ---------- public data ---------- */
 
 type Command struct {
-	Name, Kind, Summary, Response, Example, Level string
-	Cooldown                                      int
-	Builtin, Enabled                              bool
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Group    string `json:"group"`
+	Summary  string `json:"summary"`
+	Response string `json:"response"`
+	Example  string `json:"-"`
+	Level    string `json:"level"`
+	Cooldown int    `json:"cooldown"`
+	Builtin  bool   `json:"builtin"`
+	Enabled  bool   `json:"enabled"`
 }
 
 func (s *Store) Commands(ctx context.Context, onlyEnabled bool) ([]Command, error) {
-	q := `SELECT name, kind, summary, response, example, level, cooldown_s, builtin, enabled FROM commands`
+	q := `SELECT name, kind, grp, summary, response, example, level, cooldown_s, builtin, enabled FROM commands`
 	if onlyEnabled {
 		q += ` WHERE enabled = 1`
 	}
-	q += ` ORDER BY sort, name`
+	q += ` ORDER BY CASE kind WHEN 'info' THEN 0 WHEN 'fun' THEN 1 WHEN 'tokens' THEN 2 ELSE 3 END, grp, name`
 	rows, err := s.db.QueryContext(ctx, q)
 	if err != nil {
 		return nil, err
@@ -338,7 +345,7 @@ func (s *Store) Commands(ctx context.Context, onlyEnabled bool) ([]Command, erro
 	var out []Command
 	for rows.Next() {
 		var c Command
-		if err := rows.Scan(&c.Name, &c.Kind, &c.Summary, &c.Response, &c.Example, &c.Level, &c.Cooldown, &c.Builtin, &c.Enabled); err != nil {
+		if err := rows.Scan(&c.Name, &c.Kind, &c.Group, &c.Summary, &c.Response, &c.Example, &c.Level, &c.Cooldown, &c.Builtin, &c.Enabled); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -349,8 +356,8 @@ func (s *Store) Commands(ctx context.Context, onlyEnabled bool) ([]Command, erro
 // Command returns one command by name.
 func (s *Store) Command(ctx context.Context, name string) (Command, error) {
 	var c Command
-	err := s.db.QueryRowContext(ctx, `SELECT name, kind, summary, response, example, level, cooldown_s, builtin, enabled FROM commands WHERE name = ?`, name).
-		Scan(&c.Name, &c.Kind, &c.Summary, &c.Response, &c.Example, &c.Level, &c.Cooldown, &c.Builtin, &c.Enabled)
+	err := s.db.QueryRowContext(ctx, `SELECT name, kind, grp, summary, response, example, level, cooldown_s, builtin, enabled FROM commands WHERE name = ?`, name).
+		Scan(&c.Name, &c.Kind, &c.Group, &c.Summary, &c.Response, &c.Example, &c.Level, &c.Cooldown, &c.Builtin, &c.Enabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrNotFound
 	}
@@ -367,7 +374,7 @@ var reCommandName = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 // ValidateCommand normalises a command and checks it before saving.
 func ValidateCommand(c *Command) error {
 	c.Name = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(c.Name)), "!")
-	c.Summary, c.Response = strings.TrimSpace(c.Summary), strings.TrimSpace(c.Response)
+	c.Summary, c.Response, c.Group = strings.TrimSpace(c.Summary), strings.TrimSpace(c.Response), strings.TrimSpace(c.Group)
 	switch {
 	case !reCommandName.MatchString(c.Name):
 		return ErrInvalid{"Der Name darf nur a bis z, 0 bis 9 und _ enthalten (höchstens 32 Zeichen)."}
@@ -375,6 +382,8 @@ func ValidateCommand(c *Command) error {
 		return ErrInvalid{"Die Beschreibung braucht 1 bis 120 Zeichen."}
 	case c.Response == "" || utf8.RuneCountInString(c.Response) > 450:
 		return ErrInvalid{"Die Antwort braucht 1 bis 450 Zeichen."}
+	case utf8.RuneCountInString(c.Group) > 32:
+		return ErrInvalid{"Die Gruppe darf höchstens 32 Zeichen haben."}
 	case c.Cooldown < 0 || c.Cooldown > 3600:
 		return ErrInvalid{"Der Cooldown liegt zwischen 0 und 3600 Sekunden."}
 	}
@@ -398,15 +407,15 @@ func (s *Store) SaveCommand(ctx context.Context, c Command, create bool) error {
 	}
 	now := time.Now().Unix()
 	if create {
-		_, err := s.db.ExecContext(ctx, `INSERT INTO commands (name, kind, summary, response, example, level, cooldown_s, builtin, enabled, sort, updated_at)
-			VALUES (?, ?, ?, ?, '', ?, ?, 0, ?, (SELECT coalesce(max(sort), 0) + 1 FROM commands), ?)`, c.Name, c.Kind, c.Summary, c.Response, c.Level, c.Cooldown, c.Enabled, now)
+		_, err := s.db.ExecContext(ctx, `INSERT INTO commands (name, kind, grp, summary, response, example, level, cooldown_s, builtin, enabled, sort, updated_at)
+			VALUES (?, ?, ?, ?, ?, '', ?, ?, 0, ?, (SELECT coalesce(max(sort), 0) + 1 FROM commands), ?)`, c.Name, c.Kind, c.Group, c.Summary, c.Response, c.Level, c.Cooldown, c.Enabled, now)
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 			return ErrInvalid{"Diesen Befehl gibt es schon."}
 		}
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE commands SET kind = CASE builtin WHEN 1 THEN kind ELSE ? END, summary = ?, response = ?, level = ?, cooldown_s = ?, enabled = ?, updated_at = ? WHERE name = ?`,
-		c.Kind, c.Summary, c.Response, c.Level, c.Cooldown, c.Enabled, now, c.Name)
+	res, err := s.db.ExecContext(ctx, `UPDATE commands SET kind = CASE builtin WHEN 1 THEN kind ELSE ? END, grp = ?, summary = ?, response = ?, level = ?, cooldown_s = ?, enabled = ?, updated_at = ? WHERE name = ?`,
+		c.Kind, c.Group, c.Summary, c.Response, c.Level, c.Cooldown, c.Enabled, now, c.Name)
 	if err != nil {
 		return err
 	}
@@ -414,6 +423,54 @@ func (s *Store) SaveCommand(ctx context.Context, c Command, create bool) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// SetCommandEnabled switches a command on or off.
+func (s *Store) SetCommandEnabled(ctx context.Context, name string, on bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE commands SET enabled = ?, updated_at = ? WHERE name = ?`, on, time.Now().Unix(), name)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Profile is a Twitch account as the panel shows it.
+type Profile struct {
+	Login, UserID, Display, Avatar string
+}
+
+// SaveProfiles stores or refreshes Twitch profiles.
+func (s *Store) SaveProfiles(ctx context.Context, ps []Profile) error {
+	now := time.Now().Unix()
+	for _, p := range ps {
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO profiles (login, user_id, display, avatar, updated_at) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (login) DO UPDATE SET user_id = excluded.user_id, display = excluded.display, avatar = excluded.avatar, updated_at = excluded.updated_at`,
+			strings.ToLower(p.Login), p.UserID, p.Display, p.Avatar, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Profiles returns the stored profiles by login.
+func (s *Store) Profiles(ctx context.Context) (map[string]Profile, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT login, user_id, display, avatar FROM profiles`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]Profile{}
+	for rows.Next() {
+		var p Profile
+		if err := rows.Scan(&p.Login, &p.UserID, &p.Display, &p.Avatar); err != nil {
+			return nil, err
+		}
+		out[p.Login] = p
+	}
+	return out, rows.Err()
 }
 
 // DeleteCommand removes a command of Kazu's; built-in ones can only be switched off.

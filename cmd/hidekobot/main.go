@@ -111,6 +111,9 @@ func serve() error {
 			if err := srv.SyncModerators(ctx); err != nil {
 				log.Warn("moderator sync", "err", err)
 			}
+			if err := srv.RefreshProfiles(ctx); err != nil {
+				log.Warn("profile refresh", "err", err)
+			}
 			select {
 			case <-ctx.Done():
 				return

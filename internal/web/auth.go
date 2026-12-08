@@ -205,6 +205,8 @@ func (s *Server) finishConnect(w http.ResponseWriter, r *http.Request, kind, bac
 			s.log.Warn("moderator sync", "err", err)
 		}
 	}
+	go s.RefreshProfiles(context.WithoutCancel(ctx))
+	s.panel.Notify()
 	if back == "setup" {
 		http.Redirect(w, r, "/panel/einrichtung", http.StatusFound)
 		return
@@ -268,11 +270,34 @@ func (s *Server) SyncModerators(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.panel.Notify()
 	for _, id := range gone {
 		if ok, _ := s.st.IsOwnerID(ctx, id, s.cfg.Owners); !ok {
 			s.st.DeleteUserSessions(ctx, id)
 		}
 	}
+	return nil
+}
+
+// RefreshProfiles fetches the Twitch names and pictures of everyone the panel shows.
+func (s *Server) RefreshProfiles(ctx context.Context) error {
+	logins := append([]string{s.cfg.BotLogin, s.cfg.ChannelLogin}, s.cfg.Owners...)
+	mods, _ := s.st.Moderators(ctx)
+	for _, m := range mods {
+		logins = append(logins, m.Login)
+	}
+	users, err := s.tw.UsersByLogin(ctx, logins)
+	if err != nil {
+		return err
+	}
+	ps := make([]store.Profile, 0, len(users))
+	for _, u := range users {
+		ps = append(ps, store.Profile{Login: u.Login, UserID: u.ID, Display: u.Display, Avatar: u.Avatar})
+	}
+	if err := s.st.SaveProfiles(ctx, ps); err != nil {
+		return err
+	}
+	s.panel.Notify()
 	return nil
 }
 
@@ -306,5 +331,6 @@ func (s *Server) disconnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.st.Audit(r.Context(), u.ID, "disconnect", kind)
+	s.panel.Notify()
 	http.Redirect(w, r, "/panel/verbindungen", http.StatusSeeOther)
 }

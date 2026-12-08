@@ -2,10 +2,10 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
-	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -167,10 +167,9 @@ func (s *Server) panelConnections(w http.ResponseWriter, r *http.Request) {
 	}{s.connections(r.Context()), s.botIsMod(r.Context()), s.cfg.PublicURL + "/verbinden"}})
 }
 
-type access struct {
-	Owners []store.Owner
-	Mods   []store.Moderator
-	Bot    string
+type person struct {
+	Login, Display, Avatar, Role string
+	Never                        bool
 }
 
 func (s *Server) panelAccess(w http.ResponseWriter, r *http.Request) {
@@ -179,33 +178,42 @@ func (s *Server) panelAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	profiles, _ := s.st.Profiles(ctx)
 	bound, _ := s.st.Owners(ctx)
-	var owners []store.Owner
+	mk := func(login, display, role string) person {
+		p := person{Login: strings.ToLower(login), Display: display, Role: role}
+		if pr, ok := profiles[p.Login]; ok {
+			p.Display, p.Avatar = pr.Display, pr.Avatar
+		}
+		if p.Display == "" {
+			p.Display = login
+		}
+		return p
+	}
+	var owners, mods []person
 	for _, login := range s.cfg.Owners {
-		o := store.Owner{Login: login}
+		p := mk(login, "", "owner")
+		p.Never = true
 		for _, b := range bound {
 			if b.Login == login {
-				o.UserID = b.UserID
+				p.Never = false
 			}
 		}
-		owners = append(owners, o)
+		owners = append(owners, p)
 	}
-	mods, _ := s.st.Moderators(ctx)
-	var people []store.Moderator
-	for _, m := range mods {
+	ms, _ := s.st.Moderators(ctx)
+	for _, m := range ms {
 		if !strings.EqualFold(m.Login, s.cfg.BotLogin) {
-			people = append(people, m)
+			mods = append(mods, mk(m.Login, m.Display, "mod"))
 		}
 	}
-	s.panelRender(w, r, 200, "panel_zugriff", "Zugriff", u, role, sess, panelView{Section: "zugriff", Body: access{Owners: owners, Mods: people, Bot: s.cfg.BotLogin}})
+	s.panelRender(w, r, 200, "panel_zugriff", "Zugriff", u, role, sess, panelView{Section: "zugriff", Body: struct{ Owners, Mods []person }{owners, mods}})
 }
 
-/* ---------- commands ---------- */
+/* ---------- commands: the page loads the list once, then everything goes through the API and live events ---------- */
 
 type commandsView struct {
 	Commands []store.Command
-	Current  store.Command
-	New      bool
 	Currency string
 }
 
@@ -214,88 +222,155 @@ func (s *Server) panelCommands(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.showCommands(w, r, 200, u, role, sess, r.URL.Query().Get("b"), nil, "")
-}
-
-func (s *Server) showCommands(w http.ResponseWriter, r *http.Request, status int, u *store.User, role, sess, pick string, draft *store.Command, problem string) {
-	ctx := r.Context()
-	cmds, err := s.st.Commands(ctx, false)
+	cmds, err := s.st.Commands(r.Context(), false)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	cv := commandsView{Commands: cmds, Currency: s.st.Setting(ctx, "currency", "Tokens")}
-	switch {
-	case draft != nil:
-		cv.Current, cv.New = *draft, pick == ""
-	case pick == "neu":
-		cv.New, cv.Current = true, store.Command{Kind: "info", Level: "everyone", Cooldown: 10, Enabled: true}
-	default:
-		for _, c := range cmds {
-			if c.Name == pick || (pick == "" && cv.Current.Name == "") {
-				cv.Current = c
-			}
-		}
-		if cv.Current.Name == "" {
-			cv.New, cv.Current = true, store.Command{Kind: "info", Level: "everyone", Cooldown: 10, Enabled: true}
-		}
-	}
-	s.panelRender(w, r, status, "panel_befehle", "Befehle", u, role, sess, panelView{Section: "befehle", Problem: problem, Body: cv})
+	s.panelRender(w, r, 200, "panel_befehle", "Befehle", u, role, sess, panelView{Section: "befehle", Body: commandsView{Commands: cmds, Currency: s.st.Setting(r.Context(), "currency", "Tokens")}})
 }
 
-func commandFromForm(r *http.Request) store.Command {
-	cd, _ := strconv.Atoi(r.FormValue("cooldown"))
-	return store.Command{
-		Name: r.FormValue("name"), Kind: r.FormValue("kind"), Summary: r.FormValue("summary"), Response: r.FormValue("response"),
-		Level: r.FormValue("level"), Cooldown: cd, Enabled: r.FormValue("enabled") == "1",
+// apiAuth checks a panel API call: a session, the same origin and, for changes, the CSRF header.
+func (s *Server) apiAuth(w http.ResponseWriter, r *http.Request) (*store.User, bool) {
+	u, _, sess := s.current(r)
+	if u == nil {
+		writeJSON(w, 401, map[string]string{"problem": "Bitte neu anmelden."})
+		return nil, false
 	}
+	if r.Method != http.MethodGet && (!s.sameOrigin(r) || r.Header.Get("X-CSRF") != csrfFor(sess)) {
+		writeJSON(w, 403, map[string]string{"problem": "Kein Zugriff."})
+		return nil, false
+	}
+	return u, true
 }
 
-func (s *Server) saveCommand(w http.ResponseWriter, r *http.Request) {
-	u, role, sess, ok := s.inPanel(w, r)
-	if !ok || !s.checkPost(w, r, sess) {
+func (s *Server) apiPanelCommands(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.apiAuth(w, r); !ok {
+		return
+	}
+	cmds, err := s.st.Commands(r.Context(), false)
+	if err != nil {
+		writeJSON(w, 500, map[string]string{"problem": "Die Befehle konnten nicht geladen werden."})
+		return
+	}
+	if cmds == nil {
+		cmds = []store.Command{}
+	}
+	writeJSON(w, 200, map[string]any{"commands": cmds})
+}
+
+func (s *Server) apiSaveCommand(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.apiAuth(w, r)
+	if !ok {
+		return
+	}
+	var c store.Command
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&c); err != nil {
+		writeJSON(w, 400, map[string]string{"problem": "Das hat nicht geklappt."})
 		return
 	}
 	name := r.PathValue("name")
-	c := commandFromForm(r)
-	create := name == ""
-	if !create {
+	if name != "" {
 		c.Name = name
 	}
-	if err := s.st.SaveCommand(r.Context(), c, create); err != nil {
+	if err := s.st.SaveCommand(r.Context(), c, name == ""); err != nil {
 		var inv store.ErrInvalid
-		if errors.As(err, &inv) {
-			s.showCommands(w, r, 400, u, role, sess, name, &c, inv.Msg)
-			return
+		switch {
+		case errors.As(err, &inv):
+			writeJSON(w, 400, map[string]string{"problem": inv.Msg})
+		case errors.Is(err, store.ErrNotFound):
+			writeJSON(w, 404, map[string]string{"problem": "Diesen Befehl gibt es nicht mehr."})
+		default:
+			s.log.Error("save command", "err", err)
+			writeJSON(w, 500, map[string]string{"problem": "Speichern hat nicht geklappt."})
 		}
-		if errors.Is(err, store.ErrNotFound) {
-			s.notFound(w, r)
-			return
-		}
-		s.fail(w, r, err)
 		return
 	}
 	store.ValidateCommand(&c)
+	saved, _ := s.st.Command(r.Context(), c.Name)
 	s.st.Audit(r.Context(), u.ID, "command", c.Name)
-	http.Redirect(w, r, "/panel/befehle?b="+url.QueryEscape(c.Name)+"&ok=Gespeichert", http.StatusSeeOther)
+	s.panel.Notify()
+	writeJSON(w, 200, map[string]any{"command": saved})
 }
 
-func (s *Server) deleteCommand(w http.ResponseWriter, r *http.Request) {
-	u, _, sess, ok := s.inPanel(w, r)
-	if !ok || !s.checkPost(w, r, sess) {
+func (s *Server) apiToggleCommand(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.apiAuth(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&body)
+	name := r.PathValue("name")
+	if err := s.st.SetCommandEnabled(r.Context(), name, body.Enabled); err != nil {
+		writeJSON(w, 404, map[string]string{"problem": "Diesen Befehl gibt es nicht mehr."})
+		return
+	}
+	s.st.Audit(r.Context(), u.ID, "command switch", name)
+	s.panel.Notify()
+	writeJSON(w, 200, map[string]bool{"enabled": body.Enabled})
+}
+
+func (s *Server) apiDeleteCommand(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.apiAuth(w, r)
+	if !ok {
 		return
 	}
 	name := r.PathValue("name")
 	if err := s.st.DeleteCommand(r.Context(), name); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			s.notFound(w, r)
-			return
-		}
-		s.fail(w, r, err)
+		writeJSON(w, 404, map[string]string{"problem": "Eingebaute Befehle lassen sich nur ausschalten."})
 		return
 	}
 	s.st.Audit(r.Context(), u.ID, "command delete", name)
-	http.Redirect(w, r, "/panel/befehle?ok=Gel%C3%B6scht", http.StatusSeeOther)
+	s.panel.Notify()
+	writeJSON(w, 200, map[string]bool{"deleted": true})
+}
+
+// panelEvents tells an open panel when something it shows changed, and ends when access ends.
+func (s *Server) panelEvents(w http.ResponseWriter, r *http.Request) {
+	u, _, _ := s.current(r)
+	fl, ok := w.(http.Flusher)
+	if u == nil || !ok {
+		http.Error(w, "unauthorized", 401)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Accel-Buffering", "no")
+	ch, cancel := s.panel.Subscribe()
+	defer cancel()
+	w.Write([]byte("retry: 2000\n\n"))
+	fl.Flush()
+	ping := time.NewTicker(20 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ch:
+			if v, _, _ := s.current(r); v == nil {
+				w.Write([]byte("event: gone\ndata: {}\n\n"))
+				fl.Flush()
+				return
+			}
+			if _, err := w.Write([]byte("event: change\ndata: {}\n\n")); err != nil {
+				return
+			}
+			fl.Flush()
+		case <-ping.C:
+			if v, _, _ := s.current(r); v == nil {
+				w.Write([]byte("event: gone\ndata: {}\n\n"))
+				fl.Flush()
+				return
+			}
+			if _, err := w.Write([]byte("event: ping\ndata: {}\n\n")); err != nil {
+				return
+			}
+			fl.Flush()
+		}
+	}
 }
 
 /* ---------- the setup wizard ---------- */
@@ -369,6 +444,7 @@ func (s *Server) setupDone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.st.SetSetting(r.Context(), "setup_done", s.now().Format(time.RFC3339))
+	s.panel.Notify()
 	s.st.Audit(r.Context(), u.ID, "setup done", "")
 	if r.FormValue("weiter") == "befehle" {
 		http.Redirect(w, r, "/panel/befehle?b=neu", http.StatusSeeOther)

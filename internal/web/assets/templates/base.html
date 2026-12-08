@@ -29,6 +29,7 @@
 {{block "scene" .}}{{end}}
 <script src="/static/js/mark.js?v={{.Version}}" defer></script>
 <script src="/static/js/site.js?v={{.Version}}" defer></script>
+{{if .Under}}<script src="/static/js/panel.js?v={{.Version}}" defer></script>{{end}}
 {{block "js" .}}{{end}}
 </body>
 </html>

@@ -130,7 +130,7 @@ func TestCommandsCRUD(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	c := Command{Name: "!DC", Kind: "info", Summary: "Kazus Discord", Response: "discord.gg/abc", Level: "everyone", Cooldown: 10, Enabled: true}
+	c := Command{Name: "!DC", Kind: "info", Group: "Links", Summary: "Kazus Discord", Response: "discord.gg/abc", Level: "everyone", Cooldown: 10, Enabled: true}
 	if err := s.SaveCommand(ctx, c, true); err != nil {
 		t.Fatal(err)
 	}
@@ -157,6 +157,18 @@ func TestCommandsCRUD(t *testing.T) {
 	}
 	if err := s.DeleteCommand(ctx, "lurk"); err != ErrNotFound {
 		t.Fatalf("deleted a builtin: %v", err)
+	}
+	if err := s.SetCommandEnabled(ctx, "dc", false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Command(ctx, "dc"); got.Enabled || got.Group != "Links" {
+		t.Fatalf("switched off: %+v", got)
+	}
+	if err := s.SaveProfiles(ctx, []Profile{{Login: "Anga", UserID: "9", Display: "Anga", Avatar: "https://static-cdn.jtvnw.net/x.png"}}); err != nil {
+		t.Fatal(err)
+	}
+	if ps, _ := s.Profiles(ctx); ps["anga"].Avatar == "" {
+		t.Fatalf("profiles: %+v", ps)
 	}
 	if err := s.DeleteCommand(ctx, "dc"); err != nil {
 		t.Fatal(err)

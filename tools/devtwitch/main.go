@@ -68,13 +68,14 @@ func main() {
 		json.NewEncoder(w).Encode(map[string]any{"access_token": "tok-" + who, "refresh_token": "ref-" + who, "expires_in": 14400, "scope": scopes})
 	})
 	m.HandleFunc("GET /helix/users", func(w http.ResponseWriter, r *http.Request) {
-		if l := r.URL.Query().Get("login"); l != "" {
-			u, ok := byLogin(l)
-			if !ok {
-				json.NewEncoder(w).Encode(map[string]any{"data": []user{}})
-				return
+		if ls := r.URL.Query()["login"]; len(ls) > 0 {
+			out := []user{}
+			for _, l := range ls {
+				if u, ok := byLogin(l); ok {
+					out = append(out, u)
+				}
 			}
-			json.NewEncoder(w).Encode(map[string]any{"data": []user{u}})
+			json.NewEncoder(w).Encode(map[string]any{"data": out})
 			return
 		}
 		u, ok := byLogin(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer tok-"))

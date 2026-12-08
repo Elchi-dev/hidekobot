@@ -33,19 +33,20 @@ const (
 )
 
 type Server struct {
-	cfg  *config.Config
-	st   *store.Store
-	tw   *twitch.Client
-	box  *secret.Box
-	log  *slog.Logger
-	tpl  map[string]*template.Template
-	hub  *Hub
-	stat http.Handler
-	now  func() time.Time
+	cfg   *config.Config
+	st    *store.Store
+	tw    *twitch.Client
+	box   *secret.Box
+	log   *slog.Logger
+	tpl   map[string]*template.Template
+	hub   *Hub
+	panel *Hub // wakes open panels when something they show changed
+	stat  http.Handler
+	now   func() time.Time
 }
 
 func New(cfg *config.Config, st *store.Store, tw *twitch.Client, box *secret.Box, log *slog.Logger) (*Server, error) {
-	s := &Server{cfg: cfg, st: st, tw: tw, box: box, log: log, hub: NewHub(), now: time.Now}
+	s := &Server{cfg: cfg, st: st, tw: tw, box: box, log: log, hub: NewHub(), panel: NewHub(), now: time.Now}
 	if err := s.parseTemplates(); err != nil {
 		return nil, err
 	}
@@ -110,9 +111,12 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /verbinden", s.verbinden)
 	m.HandleFunc("GET /panel", s.panelHome)
 	m.HandleFunc("GET /panel/befehle", s.panelCommands)
-	m.HandleFunc("POST /panel/befehle", s.saveCommand)
-	m.HandleFunc("POST /panel/befehle/{name}", s.saveCommand)
-	m.HandleFunc("POST /panel/befehle/{name}/loeschen", s.deleteCommand)
+	m.HandleFunc("GET /panel/events", s.panelEvents)
+	m.HandleFunc("GET /panel/api/befehle", s.apiPanelCommands)
+	m.HandleFunc("POST /panel/api/befehle", s.apiSaveCommand)
+	m.HandleFunc("POST /panel/api/befehle/{name}", s.apiSaveCommand)
+	m.HandleFunc("POST /panel/api/befehle/{name}/schalten", s.apiToggleCommand)
+	m.HandleFunc("POST /panel/api/befehle/{name}/loeschen", s.apiDeleteCommand)
 	m.HandleFunc("GET /panel/verbindungen", s.panelConnections)
 	m.HandleFunc("GET /panel/zugriff", s.panelAccess)
 	m.HandleFunc("GET /panel/einrichtung", s.setup)
