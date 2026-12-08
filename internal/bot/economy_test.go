@@ -24,9 +24,24 @@ func tokens(t *testing.T, st *store.Store, id string) int64 {
 
 func wait(t *testing.T, cond func() bool) {
 	t.Helper()
-	for i := 0; i < 200 && !cond(); i++ {
+	for i := 0; i < 600 && !cond(); i++ {
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+// settle sends one more chat message and waits until the bot has written it down. Events
+// are handled in order, so everything posted before it is done by then.
+func settle(t *testing.T, b *Bot, id string) {
+	t.Helper()
+	b.post(t, "notification", id, chat("Zaungast", "settle "+id))
+	wait(t, func() bool {
+		for _, l := range b.Lines() {
+			if l.Text == "settle "+id {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 func TestEconomy(t *testing.T) {
@@ -115,7 +130,7 @@ func TestEconomy(t *testing.T) {
 	}
 	give("g3", "!give @niemand 30")
 	give("g4", "!give @Ben 5000")
-	time.Sleep(50 * time.Millisecond)
+	settle(t, b, "s-g4")
 	msgs := f.messages()
 	if len(msgs) < 2 {
 		t.Fatalf("messages %+v lines %+v", f.all(), b.Lines())
@@ -264,17 +279,19 @@ func TestAchievementMoments(t *testing.T) {
 	st.SetSetting(ctx, "txt_mythic", "{user}: {achievement} ({count})")
 	st.AddTokens(ctx, "u-Ida", "ida", "Ida", 0)
 	st.Incr(ctx, "u-Ida", "bits", 10000)
+	// the queue may still be on Ida's last message and unlock it first; either way it is said once
 	b.achieve(ctx, "u-Ida", "Ida", false)
-	found := false
+	settle(t, b, "s-mythic")
+	found := 0
 	for _, m := range f.all() {
 		if m.Text == "Ida: Bit-Regen (1)" {
-			found = true
+			found++
 		}
 		if strings.Contains(m.Text, "Nachtschicht") {
 			t.Fatal("a non-mythic achievement was announced")
 		}
 	}
-	if !found {
+	if found != 1 {
 		t.Fatalf("mythic not announced: %+v", f.all())
 	}
 	// the backfill says nothing
