@@ -26,7 +26,7 @@ const line = (cls, name, tone, text) => {
   d.append(b, ': ' + text);
   log.append(d); while (log.children.length > 7) log.firstElementChild.remove();
 };
-const args = { so: 'anga', permit: 'laternenlicht', gamble: '200' };
+const args = { so: 'anga', gamble: '200' };
 const names = viewers.map(v => v[0]);
 // the example's first name is the person who typed the command: swap it for the one typing now
 const answer = (ex, who) => ex.replace(/^(@?)([A-Za-z0-9_]+)/, (m, at, name) => (at || names.includes(name)) ? at + who : m);

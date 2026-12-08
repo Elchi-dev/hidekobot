@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 )
 
@@ -180,4 +181,44 @@ func (c *Client) FollowedAt(ctx context.Context, access, broadcaster, user strin
 		return time.Time{}, nil
 	}
 	return r.Data[0].FollowedAt, nil
+}
+
+// Shoutout sends a Twitch Shoutout from one channel to another. access is a user token of
+// the moderator (or the broadcaster) with moderator:manage:shoutouts.
+func (c *Client) Shoutout(ctx context.Context, access, from, to, moderator string) error {
+	q := url.Values{"from_broadcaster_id": {from}, "to_broadcaster_id": {to}, "moderator_id": {moderator}}
+	return c.doJSON(ctx, http.MethodPost, c.APIBase+"/chat/shoutouts?"+q.Encode(), access, nil, nil)
+}
+
+// CreateClip starts a clip of the last seconds of a live stream and returns its id. Twitch
+// makes the clip in the background; ClipURL says when it is there. access needs clips:edit.
+func (c *Client) CreateClip(ctx context.Context, access, broadcaster, title string, seconds int) (string, error) {
+	q := url.Values{"broadcaster_id": {broadcaster}, "duration": {strconv.Itoa(seconds)}}
+	if title != "" {
+		q.Set("title", title)
+	}
+	var r struct{ Data []struct{ ID string } }
+	if err := c.doJSON(ctx, http.MethodPost, c.APIBase+"/clips?"+q.Encode(), access, nil, &r); err != nil {
+		return "", err
+	}
+	if len(r.Data) == 0 {
+		return "", &APIError{Status: 502, Message: "no clip id"}
+	}
+	return r.Data[0].ID, nil
+}
+
+// ClipURL returns the link of a finished clip, or "" while Twitch is still making it.
+func (c *Client) ClipURL(ctx context.Context, id string) (string, error) {
+	app, err := c.AppToken(ctx)
+	if err != nil {
+		return "", err
+	}
+	var r struct{ Data []struct{ URL string } }
+	if err := c.doJSON(ctx, http.MethodGet, c.APIBase+"/clips?id="+url.QueryEscape(id), app, nil, &r); err != nil {
+		return "", err
+	}
+	if len(r.Data) == 0 {
+		return "", nil
+	}
+	return r.Data[0].URL, nil
 }

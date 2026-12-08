@@ -23,9 +23,12 @@ import (
 type sent struct{ Broadcaster, Sender, Text, Reply string }
 
 type fake struct {
-	mu   sync.Mutex
-	sent []sent
-	subs []twitch.Subscription
+	mu        sync.Mutex
+	sent      []sent
+	subs      []twitch.Subscription
+	live      bool
+	shoutouts []string // to_broadcaster_id
+	clips     int
 }
 
 func (f *fake) server(t *testing.T) *httptest.Server {
@@ -77,6 +80,52 @@ func (f *fake) server(t *testing.T) *httptest.Server {
 		f.subs = out
 		w.WriteHeader(204)
 	})
+	m.HandleFunc("GET /helix/users", func(w http.ResponseWriter, r *http.Request) {
+		data := []map[string]string{}
+		if l := r.URL.Query().Get("login"); l == "anga" || l == "hidekobot" {
+			id := map[string]string{"anga": "700", "hidekobot": "300"}[l]
+			data = append(data, map[string]string{"id": id, "login": l, "display_name": strings.ToUpper(l[:1]) + l[1:]})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"data": data})
+	})
+	m.HandleFunc("GET /helix/streams", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
+	})
+	m.HandleFunc("GET /helix/channels", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"game_name": "League of Legends"}}})
+	})
+	m.HandleFunc("POST /helix/chat/shoutouts", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if r.URL.Query().Get("moderator_id") != "300" {
+			t.Error("shoutout without the bot as moderator")
+		}
+		if !f.live {
+			w.WriteHeader(400)
+			w.Write([]byte(`{"message":"The broadcaster is not streaming live"}`))
+			return
+		}
+		f.shoutouts = append(f.shoutouts, r.URL.Query().Get("to_broadcaster_id"))
+		w.WriteHeader(204)
+	})
+	m.HandleFunc("POST /helix/clips", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if !f.live {
+			w.WriteHeader(404)
+			w.Write([]byte(`{"message":"not live"}`))
+			return
+		}
+		if r.URL.Query().Get("duration") != "60" {
+			t.Errorf("clip duration %q", r.URL.Query().Get("duration"))
+		}
+		f.clips++
+		w.WriteHeader(202)
+		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"id": "Fuchs", "edit_url": "x"}}})
+	})
+	m.HandleFunc("GET /helix/clips", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"id": "Fuchs", "url": "https://clips.twitch.tv/Fuchs"}}})
+	})
 	ts := httptest.NewServer(m)
 	t.Cleanup(ts.Close)
 	return ts
@@ -101,7 +150,11 @@ func setup(t *testing.T) (*Bot, *fake, *store.Store) {
 	tw := twitch.New("cid", "sec")
 	tw.AuthBase, tw.APIBase = srv.URL, srv.URL+"/helix"
 	st.SaveToken(ctx, store.Token{Kind: "bot", UserID: "300", Login: "hidekobot", Access: []byte("a"), Refresh: []byte("r"), ExpiresAt: time.Now().Add(time.Hour)})
-	b, err := New(st, tw, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, "https://hideko.example", bytes.Repeat([]byte{7}, 32), nil)
+	access := func(ctx context.Context, kind string) (string, store.Token, error) {
+		tok, err := st.Token(ctx, kind)
+		return "user-" + kind, tok, err
+	}
+	b, err := New(st, tw, slog.New(slog.NewTextHandler(io.Discard, nil)), access, "https://hideko.example", bytes.Repeat([]byte{7}, 32), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +191,7 @@ func chat(user, text string, badges ...string) map[string]any {
 	}
 	return map[string]any{"subscription": map[string]string{"type": "channel.chat.message"}, "event": map[string]any{
 		"broadcaster_user_id": "300", "chatter_user_id": "u-" + user, "chatter_user_login": strings.ToLower(user), "chatter_user_name": user,
-		"message_id": "m" + string(rune('a'+seq)), "message": map[string]string{"text": text}, "badges": bs}}
+		"broadcaster_user_name": "HidekoBot", "message_id": "m" + string(rune('a'+seq)), "message": map[string]string{"text": text}, "badges": bs}}
 }
 
 func waitSent(t *testing.T, f *fake, n int) []sent {
@@ -241,6 +294,47 @@ func TestDuration(t *testing.T) {
 	for d, want := range map[time.Duration]string{30 * time.Second: "gerade eben", 61 * time.Minute: "1 Stunde 1 Minute", 134 * time.Minute: "2 Stunden 14 Minuten", 400 * 24 * time.Hour: "1 Jahr 1 Monat"} {
 		if got := duration(d); got != want {
 			t.Errorf("%v: %q", d, got)
+		}
+	}
+}
+
+func TestShoutoutAndClip(t *testing.T) {
+	b, f, _ := setup(t)
+	clipWait, clipPoll = time.Second, 10*time.Millisecond
+	mod := func(text string) map[string]any { return chat("Mia", text, "moderator") }
+
+	// offline: the chat shoutout still goes out, Twitch's own one cannot
+	b.post(t, "notification", "s1", mod("!so @Anga"))
+	got := waitSent(t, f, 1)
+	if want := "Schaut unbedingt bei Anga vorbei! Zuletzt gestreamt: League of Legends · twitch.tv/anga"; len(got) != 1 || got[0].Text != want {
+		t.Fatalf("offline shoutout: %+v", got)
+	}
+	b.post(t, "notification", "s2", mod("!so niemand_hier"))
+	b.post(t, "notification", "s3", mod("!clip"))
+	got = waitSent(t, f, 3)
+	if got[1].Text != "@Mia Einen Kanal namens niemand_hier gibt es auf Twitch nicht." || got[2].Text != "@Mia HidekoBot ist gerade nicht live, da gibt es nichts zu clippen." {
+		t.Fatalf("errors: %+v", got[1:])
+	}
+
+	// live: Twitch's Shoutout is sent and the clip link comes once Twitch has it
+	f.mu.Lock()
+	f.live = true
+	f.mu.Unlock()
+	b.post(t, "notification", "s4", mod("!so anga"))
+	b.post(t, "notification", "s5", mod("!clip was für ein Fail"))
+	got = waitSent(t, f, 5)
+	f.mu.Lock()
+	so, clips := f.shoutouts, f.clips
+	f.mu.Unlock()
+	if len(so) != 1 || so[0] != "700" || clips != 1 {
+		t.Fatalf("shoutouts %v clips %d", so, clips)
+	}
+	if last := got[len(got)-1].Text; last != "Mia hat die letzten 60 Sekunden geclippt: https://clips.twitch.tv/Fuchs" {
+		t.Fatalf("clip message: %q", last)
+	}
+	for _, l := range b.Lines() {
+		if l.Text == "!so anga" && l.Note != "Twitch-Shoutout an Anga gesendet" {
+			t.Fatalf("shoutout note: %q", l.Note)
 		}
 	}
 }

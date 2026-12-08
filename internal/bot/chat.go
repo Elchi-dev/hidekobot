@@ -96,6 +96,16 @@ func (b *Bot) onChat(ctx context.Context, m ChatMessage) {
 		b.addLine(line)
 		return
 	}
+	switch {
+	case cmd.Builtin && cmd.Name == "so":
+		seq := b.addLine(line)
+		b.note(seq, b.shoutout(ctx, st, cmd, m, args))
+		return
+	case cmd.Builtin && cmd.Name == "clip":
+		seq := b.addLine(line)
+		b.note(seq, b.clip(ctx, st, cmd, m, args))
+		return
+	}
 	out := b.render(ctx, cmd, m, args)
 	if out == "" {
 		line.Note = "!" + cmd.Name + " gibt es noch nicht im Bot"
@@ -103,14 +113,7 @@ func (b *Bot) onChat(ctx context.Context, m ChatMessage) {
 		return
 	}
 	b.addLine(line)
-	reply := ""
-	switch cmd.Reply {
-	case "reply":
-		reply = m.MessageID
-	case "mention":
-		out = "@" + m.ChatterName + " " + out
-	}
-	b.say(ctx, st, out, reply)
+	b.answer(ctx, st, cmd, m, out, false)
 }
 
 // say writes in the channel and logs the result.
@@ -182,7 +185,7 @@ func (b *Bot) onCooldown(c store.Command, m ChatMessage) time.Duration {
 var reVar = regexp.MustCompile(`\{([a-z0-9]+)\}`)
 
 // builtinReady lists the built-in commands the bot can already run; the others stay quiet.
-var builtinReady = map[string]bool{"tokens": true, "top": true, "lurk": true}
+var builtinReady = map[string]bool{"tokens": true, "top": true, "lurk": true, "so": true, "clip": true}
 
 // render fills a command's response. Values that need Twitch are only fetched when used.
 func (b *Bot) render(ctx context.Context, c store.Command, m ChatMessage, args []string) string {
@@ -193,7 +196,6 @@ func (b *Bot) render(ctx context.Context, c store.Command, m ChatMessage, args [
 	if len(args) > 0 {
 		target = strings.TrimPrefix(args[0], "@")
 	}
-	currency := b.st.Setting(ctx, "currency", "Tokens")
 	resp := c.Response
 	if c.Builtin && c.Name == "tokens" {
 		if t, _ := b.st.Balance(ctx, m.ChatterID); t == 0 {
@@ -201,16 +203,21 @@ func (b *Bot) render(ctx context.Context, c store.Command, m ChatMessage, args [
 		}
 	}
 	if strings.Contains(resp, "{uptime}") {
-		// "ist seit gerade nicht live live" reads badly, so an offline stream gets its own sentence
+		// "ist seit nicht live live" reads badly, so an offline stream gets its own sentence
 		if st, err := b.tw.StreamInfo(ctx, m.BroadcasterID); err == nil && !st.Live {
-			name := m.BroadcasterName
-			if name == "" {
-				name = "Der Stream"
-			}
-			return name + " ist gerade nicht live."
+			return channelName(m) + " ist gerade nicht live."
 		}
 	}
+	return b.fill(ctx, resp, m, target, nil)
+}
+
+// fill replaces the {variables} in a text; extra values win over the usual ones.
+func (b *Bot) fill(ctx context.Context, resp string, m ChatMessage, target string, extra map[string]string) string {
+	currency := b.st.Setting(ctx, "currency", "Tokens")
 	cache := map[string]string{}
+	for k, v := range extra {
+		cache[k] = v
+	}
 	return strings.TrimSpace(reVar.ReplaceAllStringFunc(resp, func(v string) string {
 		k := v[1 : len(v)-1]
 		if s, ok := cache[k]; ok {

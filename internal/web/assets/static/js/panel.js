@@ -152,7 +152,7 @@ $('#bulk-clear').addEventListener('click', () => { picked.clear(); render() });
 allBox.addEventListener('change', () => { visible().forEach(c => allBox.checked ? picked.add(c.name) : picked.delete(c.name)); render() });
 
 /* the editor inside the row */
-const sample = { user: 'mirai_moon', target: 'anga', tokens: '3.975', currency, rank: '3', uptime: '2 Stunden 14 Minuten', game: 'Minecraft', followage: '1 Jahr 3 Monate' };
+const sample = { user: 'mirai_moon', target: 'anga', tokens: '3.975', currency, rank: '3', uptime: '2 Stunden 14 Minuten', game: 'Minecraft', followage: '1 Jahr 3 Monate', login: 'anga', clip: 'https://clips.twitch.tv/SchuechternerFuchs' };
 const makeEditor = c => {
   const f = tplEditor.content.firstElementChild.cloneNode(true), F = f.elements;
   let aliases = [...(c.aliases || [])], reply = c.reply || 'say', flags = { enabled: c.enabled !== false, public: !c.hidden };

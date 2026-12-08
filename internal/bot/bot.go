@@ -43,6 +43,7 @@ type Bot struct {
 
 	onModerators func(context.Context)
 	onLine       func()
+	lineSeq      uint64
 }
 
 // Status is what the panel shows about the bot.
@@ -68,6 +69,7 @@ type Line struct {
 	Bot    bool      `json:"bot"`
 	Note   string    `json:"note,omitempty"` // why the bot ignored or answered it
 	Shared bool      `json:"shared,omitempty"`
+	seq    uint64
 }
 
 func New(st *store.Store, tw *twitch.Client, log *slog.Logger, access AccessFunc, publicURL string, master []byte, changed func()) (*Bot, error) {
@@ -106,11 +108,31 @@ func (b *Bot) Lines() []Line {
 	return append([]Line(nil), b.log50...)
 }
 
-func (b *Bot) addLine(l Line) {
+func (b *Bot) addLine(l Line) uint64 {
 	b.mu.Lock()
+	b.lineSeq++
+	l.seq = b.lineSeq
 	b.log50 = append(b.log50, l)
 	if len(b.log50) > 50 {
 		b.log50 = b.log50[len(b.log50)-50:]
+	}
+	f := b.onLine
+	b.mu.Unlock()
+	if f != nil {
+		f()
+	} else {
+		b.changed()
+	}
+	return l.seq
+}
+
+// note sets the explanation of a line that is already in the log.
+func (b *Bot) note(seq uint64, note string) {
+	b.mu.Lock()
+	for i := range b.log50 {
+		if b.log50[i].seq == seq {
+			b.log50[i].Note = note
+		}
 	}
 	f := b.onLine
 	b.mu.Unlock()

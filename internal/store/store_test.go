@@ -24,7 +24,7 @@ func TestMigrateTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmds, err := s.Commands(context.Background(), true)
-	if err != nil || len(cmds) != 7 {
+	if err != nil || len(cmds) != 6 {
 		t.Fatalf("seeded commands: %d %v", len(cmds), err)
 	}
 }

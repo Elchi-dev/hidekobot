@@ -63,6 +63,8 @@ var (
 	mods = map[string]bool{"400": true}
 	subs []*sub
 	chat []said
+	live bool                     // /live?an=1 starts a fake stream
+	clip = map[string]time.Time{} // clip id -> when it was asked for
 )
 
 func token() string {
@@ -229,7 +231,56 @@ func main() {
 		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{{"message_id": token(), "is_sent": true}}})
 	})
 	m.HandleFunc("GET /helix/streams", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
+		mu.Lock()
+		on := live
+		mu.Unlock()
+		if !on {
+			json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
+			return
+		}
+		at := time.Now().Add(-134 * time.Minute).UTC().Format(time.RFC3339)
+		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"started_at": at, "game_name": "Just Chatting", "title": "gemütlich"}}})
+	})
+	m.HandleFunc("GET /live", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		live = r.URL.Query().Get("an") == "1"
+		fmt.Fprintf(w, "live: %v\n", live)
+		mu.Unlock()
+	})
+	m.HandleFunc("POST /helix/chat/shoutouts", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !live {
+			w.WriteHeader(400)
+			w.Write([]byte(`{"message":"The broadcaster is not streaming live"}`))
+			return
+		}
+		log.Printf("shoutout to %s", r.URL.Query().Get("to_broadcaster_id"))
+		w.WriteHeader(204)
+	})
+	m.HandleFunc("POST /helix/clips", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !live {
+			w.WriteHeader(404)
+			w.Write([]byte(`{"message":"not live"}`))
+			return
+		}
+		id := "Fuchs" + token()[:6]
+		clip[id] = time.Now()
+		log.Printf("clip %s, %ss, title %q", id, r.URL.Query().Get("duration"), r.URL.Query().Get("title"))
+		w.WriteHeader(202)
+		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"id": id, "edit_url": "https://example.invalid"}}})
+	})
+	m.HandleFunc("GET /helix/clips", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		id := r.URL.Query().Get("id")
+		data := []map[string]string{}
+		if at, ok := clip[id]; ok && time.Since(at) > 4*time.Second { // Twitch takes a few seconds
+			data = append(data, map[string]string{"id": id, "url": "https://clips.twitch.tv/" + id})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"data": data})
 	})
 	m.HandleFunc("GET /helix/channels", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"game_name": "Just Chatting", "title": "gemütlich"}}})
