@@ -462,7 +462,7 @@ func (b *Bot) errorBudget(user string) bool {
 func watchtime(min int64) string {
 	switch {
 	case min < 1:
-		return "noch keine Minute"
+		return "seit gerade eben"
 	case min < 60:
 		if min == 1 {
 			return "eine Minute"

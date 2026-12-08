@@ -129,7 +129,15 @@ func TestEconomy(t *testing.T) {
 		t.Fatal("the daily limit did not hold")
 	}
 
-	// !watchtime
+	// !watchtime, also for someone who just arrived
+	b.post(t, "notification", "w0", chat("Neu", "!watchtime"))
+	wait(t, func() bool { m := f.messages(); return strings.Contains(m[len(m)-1].Text, "angekommen") })
+	if m := f.messages(); m[len(m)-1].Text != "@Neu du bist gerade erst angekommen, ab jetzt zählt jede Minute mit." {
+		t.Fatalf("watchtime for a newcomer: %q", m[len(m)-1].Text)
+	}
+	b.mu.Lock()
+	b.cooldown = map[string]time.Time{}
+	b.mu.Unlock()
 	b.post(t, "notification", "w1", chat("Lurk", "!watchtime"))
 	wait(t, func() bool { m := f.messages(); return strings.Contains(m[len(m)-1].Text, "Minuten") })
 	if m := f.messages(); m[len(m)-1].Text != "@Lurk du schaust Kazu schon 10 Minuten zu." {

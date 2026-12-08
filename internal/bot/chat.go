@@ -231,6 +231,11 @@ func (b *Bot) render(ctx context.Context, c store.Command, m ChatMessage, args [
 			resp = "@{user} du hast noch keine {currency}. Die gibt es fürs Zuschauen und Mitschreiben."
 		}
 	}
+	if c.Builtin && c.Name == "watchtime" {
+		if v, _ := b.st.ViewerByID(ctx, m.ChatterID); v.Minutes() < 1 {
+			resp = "@{user} du bist gerade erst angekommen, ab jetzt zählt jede Minute mit."
+		}
+	}
 	if strings.Contains(resp, "{uptime}") {
 		// "ist seit nicht live live" reads badly, so an offline stream gets its own sentence
 		if st, err := b.tw.StreamInfo(ctx, m.BroadcasterID); err == nil && !st.Live {
