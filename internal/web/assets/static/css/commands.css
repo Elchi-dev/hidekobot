@@ -6,13 +6,7 @@
 .ctabs .tab::after { content: ""; position: absolute; left: var(--s-3); right: var(--s-3); bottom: 0; height: 3px; border-radius: var(--r-pill); background: var(--sky); transform: scaleX(0); transition: transform var(--t-med) var(--ease) }
 .ctabs .tab[aria-pressed=true] { background: transparent }
 .ctabs .tab[aria-pressed=true]::after { transform: scaleX(1) }
-.tab span { color: var(--ink-3); font-weight: 700; font-size: var(--fs-xs) }
 
-.cmdbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-bottom: var(--s-3) }
-.grow { flex: 1 1 auto }
-.search { position: relative; flex: 0 1 280px }
-.search .ico { position: absolute; left: var(--s-3); top: 50%; width: 18px; height: 18px; translate: 0 -50%; color: var(--ink-3); pointer-events: none }
-.search .input { padding-left: var(--s-8) }
 .pick { flex: 0 0 auto }
 
 .vars-panel { display: grid; gap: var(--s-3); margin-bottom: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); animation: drop-in var(--t-med) var(--ease) both }
@@ -69,21 +63,14 @@
 .prefix { position: relative; display: block }
 .prefix i { position: absolute; left: var(--s-3); top: 50%; translate: 0 -50%; font-family: var(--font-display); font-style: normal; color: var(--ink-3) }
 .prefix .input { padding-left: var(--s-6) }
-.input.mono { font-family: var(--font-display) }
-.input:disabled { opacity: .7 }
 .unit { position: relative; display: block }
 .unit i { position: absolute; right: var(--s-3); top: 50%; translate: 0 -50%; font-style: normal; font-size: var(--fs-s); color: var(--ink-3); pointer-events: none }
-.field .count { float: right; font-style: normal; font-weight: 500; color: var(--ink-3) }
-.field .count.near { color: var(--coral-ink) }
 .tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); min-height: var(--control); padding: var(--s-1) var(--s-2); border-radius: var(--r-m); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line) }
 .tags:focus-within { box-shadow: inset 0 0 0 2px var(--violet) }
 .tag-list { display: contents }
 .tag-list .chip { min-height: 28px; gap: var(--s-1); font-family: var(--font-display); font-weight: 400 }
 .tag-list .chip::after { content: "×"; font-family: var(--font-text); color: var(--ink-3) }
 .tag-in { flex: 1 1 100px; min-width: 100px; min-height: 30px; padding: 0 var(--s-1); border: 0; background: transparent; outline: 0 }
-.seg { display: flex; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-m); background: var(--surface) }
-.seg .chip { flex: 1 1 0; justify-content: center; min-height: 34px; box-shadow: none; background: transparent; border-radius: var(--r-s) }
-.seg .chip[aria-checked=true] { background: var(--violet); color: var(--on-accent) }
 .ce-toggles { display: flex; flex-wrap: wrap; gap: var(--s-3) var(--s-6) }
 .tog { display: flex; align-items: center; gap: var(--s-3); font-weight: 700; cursor: pointer }
 .ce-foot { display: flex; align-items: center; gap: var(--s-3) }
@@ -110,5 +97,4 @@
   .crow > .c-sel { grid-area: s } .crow > .c-on { grid-area: o } .crow > .c-name { grid-area: n } .crow > .c-resp { grid-area: r } .crow > .c-act { grid-area: a }
   .crow > .c-cd { display: none }
   .ce-row, .ce-row.three { grid-template-columns: minmax(0, 1fr) }
-  .search { flex: 1 1 100% }
 }

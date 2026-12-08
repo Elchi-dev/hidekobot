@@ -54,7 +54,7 @@ func TestTransfer(t *testing.T) {
 func TestStreaksAndFirst(t *testing.T) {
 	s, ctx := mem(t), context.Background()
 	a := Who{"1", "a", "A"}
-	s.Chatted(ctx, a, "", time.Now())
+	s.Chatted(ctx, a, Chat{}, time.Now())
 	t0 := time.Now().Add(-72 * time.Hour)
 	p1, _ := s.StartStream(ctx, "s1", t0)
 	p2, _ := s.StartStream(ctx, "s2", t0.Add(24*time.Hour))
@@ -98,5 +98,44 @@ func TestExcludedStayOffTheBoard(t *testing.T) {
 	}
 	if bs, _ := s.BadgesOf(ctx, "1"); len(bs) != 1 || bs[0].Name != "Developer" {
 		t.Fatalf("%+v", bs)
+	}
+}
+
+func TestImportSearchRoles(t *testing.T) {
+	s, ctx := mem(t), context.Background()
+	s.ImportWatch(ctx, []Imported{{Who{"1", "lotte_9", "Lotte_9"}, 10480}, {Who{"2", "lotteria", "Lotteria"}, 300}})
+	v, _ := s.ViewerByID(ctx, "1")
+	if v.ImportedMin != 10480 || v.Minutes() != 10480 {
+		t.Fatalf("%+v", v)
+	}
+	bs, _ := s.BadgesOf(ctx, "1")
+	ids := ""
+	for _, b := range bs {
+		ids += b.ID + " "
+	}
+	if ids != "h10 h50 h100 early " {
+		t.Fatalf("badges: %q", ids)
+	}
+	// _ is a literal underscore in the search, not a wildcard
+	if vs, n, _ := s.Viewers(ctx, "lotte_", "", 10, 0); n != 1 || vs[0].ID != "1" {
+		t.Fatalf("search: %d %+v", n, vs)
+	}
+	if vs, _, _ := s.Viewers(ctx, "", "watch", 10, 0); vs[0].ID != "1" {
+		t.Fatal("sort by watch time")
+	}
+	if err := s.SetRole(ctx, "1", "admin"); err == nil {
+		t.Fatal("unknown role accepted")
+	}
+	if err := s.SetRole(ctx, "9", "mod"); err != ErrNotFound {
+		t.Fatalf("role for nobody: %v", err)
+	}
+	s.SetRole(ctx, "1", "ignore")
+	// the reset for Kazu's channel keeps what came from before
+	s.Book(ctx, Entry{Who: Who{"1", "lotte_9", "Lotte_9"}, Amount: 50, Reason: "test"})
+	s.ResetEconomy(ctx)
+	v, _ = s.ViewerByID(ctx, "1")
+	bs, _ = s.BadgesOf(ctx, "1")
+	if v.Tokens != 0 || v.ImportedMin != 10480 || v.Role != "ignore" || len(bs) != 4 {
+		t.Fatalf("after reset: %+v %+v", v, bs)
 	}
 }

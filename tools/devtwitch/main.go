@@ -30,14 +30,16 @@ type user struct {
 	Login   string `json:"login"`
 	Display string `json:"display_name"`
 	Avatar  string `json:"profile_image_url"`
+	Created string `json:"created_at"`
+	Bio     string `json:"description"`
 }
 
 var users = []user{
-	{"100", "elchi_dev", "Elchi_Dev", ""},
-	{"200", "kazumihideko", "KazumiHideko", ""},
-	{"300", "hidekobot", "HidekoBot", ""},
-	{"400", "nachtfalter_", "nachtfalter_", ""},
-	{"500", "someone", "someone", ""},
+	{"100", "elchi_dev", "Elchi_Dev", "", "2019-04-02T18:00:00Z", "Baut Sachen. Unter anderem HidekoBot."},
+	{"200", "kazumihideko", "KazumiHideko", "", "2017-09-14T12:00:00Z", "Gemütliche Streams am Abend."},
+	{"300", "hidekobot", "HidekoBot", "", "2026-11-30T12:00:00Z", ""},
+	{"400", "nachtfalter_", "nachtfalter_", "", "2021-06-21T20:00:00Z", "Immer zu spät wach. Lurkt meistens, schreibt manchmal."},
+	{"500", "someone", "someone", "", "2025-01-05T09:00:00Z", ""},
 }
 
 type sub struct {
@@ -303,7 +305,11 @@ func main() {
 			badges := []map[string]string{}
 			for _, b := range strings.Split(q.Get("badges"), ",") {
 				if b != "" {
-					badges = append(badges, map[string]string{"set_id": b, "id": "1", "info": ""})
+					id := "1"
+					if b == "subscriber" {
+						id = "0"
+					}
+					badges = append(badges, map[string]string{"set_id": b, "id": id, "info": ""})
 				}
 			}
 			mu.Lock()
@@ -320,6 +326,7 @@ func main() {
 				ev := map[string]any{
 					"broadcaster_user_id": s.Condition["broadcaster_user_id"], "chatter_user_id": u.ID, "chatter_user_login": u.Login,
 					"chatter_user_name": u.Display, "broadcaster_user_name": "HidekoBot", "message_id": token(), "message": map[string]any{"text": text}, "badges": badges,
+					"color": q.Get("farbe"),
 				}
 				if src := q.Get("quelle"); src != "" {
 					ev["source_broadcaster_user_id"] = src
@@ -336,6 +343,20 @@ func main() {
 		for _, c := range chat {
 			fmt.Fprintf(w, "%s %s: %s\n", c.At.Format("15:04:05"), c.Who, c.Text)
 		}
+	})
+	m.HandleFunc("GET /helix/chat/badges/global", func(w http.ResponseWriter, r *http.Request) {
+		v := func(id, title, img string) map[string]string {
+			return map[string]string{"id": id, "title": title, "image_url_1x": img + "/1", "image_url_2x": img + "/2", "image_url_4x": img + "/3"}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{
+			{"set_id": "moderator", "versions": []any{v("1", "Moderator", "https://static-cdn.jtvnw.net/badges/v1/3267646d-33f0-4b17-b3df-f923a41db1d0")}},
+			{"set_id": "vip", "versions": []any{v("1", "VIP", "https://static-cdn.jtvnw.net/badges/v1/b817aba4-fad8-49e2-b88a-7cc744dfa6ec")}},
+			{"set_id": "broadcaster", "versions": []any{v("1", "Broadcaster", "https://static-cdn.jtvnw.net/badges/v1/5527c58c-fb7d-422d-b71b-f309dcb85cc1")}},
+			{"set_id": "subscriber", "versions": []any{v("0", "Subscriber", "https://static-cdn.jtvnw.net/badges/v1/5d9f2208-5dd8-11e7-8513-2ff4adfae661")}},
+		}})
+	})
+	m.HandleFunc("GET /helix/chat/badges", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
 	})
 	m.HandleFunc("GET /helix/chat/chatters", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()

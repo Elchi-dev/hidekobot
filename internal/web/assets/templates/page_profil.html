@@ -1,22 +1,45 @@
 {{define "css"}}<link rel="stylesheet" href="/static/css/profil.css?v={{.Version}}">{{end}}
-{{define "bicon"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">{{if eq . "code"}}<path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13"/>{{else if eq . "crown"}}<path d="M4 18h16M5 15 4 7l4.5 3.5L12 5l3.5 5.5L20 7l-1 8z"/>{{else if eq . "shield"}}<path d="M12 3.5 5 6v5.5c0 4.3 3 7.6 7 9 4-1.4 7-4.7 7-9V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>{{else if eq . "gem"}}<path d="M7 4h10l4 5.5L12 20 3 9.5z"/><path d="M3 9.5h18M9.5 4 8 9.5l4 10.5 4-10.5L14.5 4"/>{{else if eq . "heart"}}<path d="M12 19.5S4 15 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3c0 5.7-8 10.2-8 10.2z"/>{{else if eq . "flag"}}<path d="M6 21V4M6 4.5h12l-3 4.5 3 4.5H6"/>{{else if eq . "flame"}}<path d="M12 21c3.9 0 6.5-2.6 6.5-6.2 0-4.4-4-6.6-4.6-11.3C10.5 6 8.8 8.4 9.4 11.4 8 10.9 7.3 9.8 7 8.6 5.9 10.2 5.5 12 5.5 14.8 5.5 18.4 8.1 21 12 21z"/>{{else if eq . "clock"}}<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>{{else if eq . "seed"}}<path d="M12 21v-8M12 13c0-4.5 3-7.5 8-7.5 0 4.6-3 7.5-8 7.5zM12 15.5c0-3.7-2.4-6-6.5-6 0 3.7 2.4 6 6.5 6z"/>{{else}}<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/>{{end}}</svg>{{end}}
 {{define "body"}}
 {{template "world" .}}
 {{template "bar" .}}
 {{with .Data}}
 <main class="page pf" data-login="{{.V.Login}}">
-  <section class="pf-card card" data-in>
-    <div class="pf-av av">{{if .V.Avatar}}<img src="{{.V.Avatar}}" alt="" width="96" height="96">{{else}}{{initial .V.Display}}{{end}}</div>
+  <section class="pf-hero card" data-in{{if .V.Color}} data-color="{{.V.Color}}"{{end}}>
+    <div class="pf-av av">{{if .V.Avatar}}<img src="{{.V.Avatar}}" alt="" width="128" height="128">{{else}}{{initial .V.Display}}{{end}}</div>
     <div class="pf-who">
       <h1>{{.V.Display}}</h1>
-      <p><span>@{{.V.Login}}</span>{{if .Since}}<span class="dot-sep" aria-hidden="true">·</span><span>{{.Since}}</span>{{end}}</p>
+      <p class="pf-meta"><span>@{{.V.Login}}</span>{{if .Since}}<span class="dot-sep" aria-hidden="true">·</span><span>{{.Since}}</span>{{end}}</p>
+      {{if .V.Bio}}<p class="pf-bio">{{.V.Bio}}</p>{{end}}
     </div>
     <a class="btn c-sakura pf-tw" href="https://www.twitch.tv/{{.V.Login}}" rel="noopener">{{template "twitchglyph"}}Auf Twitch</a>
-    <ul class="pf-badges" data-live="badges">{{range .Badges}}<li class="pb c-{{.Tone}}" title="{{.About}}">{{template "bicon" .Icon}}{{.Name}}</li>{{end}}</ul>
+    <div class="pf-foot">
+      <ul class="pf-badges" data-live="badges">{{range .Badges}}<li class="pb c-{{.Tone}}" title="{{.About}}">{{template "bicon" .Icon}}{{.Name}}</li>{{end}}</ul>
+      {{if or .TwBadges .V.Color}}<div class="pf-chat" aria-label="So steht {{.V.Display}} im Chat"><span class="pf-chat-k">Im Chat</span><span class="tw-line">{{range .TwBadges}}<img src="{{.Image}}" alt="{{.Title}}" title="{{.Title}}" width="18" height="18" loading="lazy">{{end}}<b{{if .V.Color}} data-color="{{.V.Color}}"{{end}}>{{.V.Display}}</b></span></div>{{end}}
+    </div>
   </section>
 
   <div class="pf-stats" data-live="stats" data-in>
     {{range .Stats}}<div class="pf-stat card c-{{.Tone}}"><span class="k">{{.Label}}</span><span class="v">{{.Value}}{{if .Unit}}<small>{{.Unit}}</small>{{end}}</span></div>{{end}}
+  </div>
+
+  <div class="pf-two" data-in>
+    <section class="pf-col card pf-coll">
+      <h2>Abzeichen</h2>
+      <ul data-live="collection">{{range .Collection}}<li class="bc c-{{.Tone}}{{if not .Has}} todo{{end}}">
+        <span class="bc-ico">{{template "bicon" .Icon}}</span>
+        <span class="bc-t"><b>{{.Name}}</b><small>{{if .Has}}{{.About}}, seit {{.When}}{{else if .Left}}{{.Left}}{{else}}{{.About}}{{end}}</small>{{if and (not .Has) .Progress}}<span class="meter" role="progressbar" aria-valuenow="{{.Progress}}" aria-valuemin="0" aria-valuemax="100" aria-label="{{.Name}}" data-p="{{.Progress}}"><i></i></span>{{end}}</span>
+      </li>{{end}}</ul>
+    </section>
+
+    <section class="pf-col card pf-twcard">
+      <h2>Auf Twitch</h2>
+      {{if or .Facts .V.Color}}<dl class="facts">{{range .Facts}}<div><dt>{{.Label}}</dt><dd>{{.Value}}{{if .Sub}}<small>{{.Sub}}</small>{{end}}</dd></div>{{end}}
+        {{if .V.Color}}<div><dt>Chatfarbe</dt><dd><i class="swatch" data-color="{{.V.Color}}"></i>{{.V.Color}}</dd></div>{{end}}
+      </dl>{{end}}
+      {{if .TwBadges}}<h3>Abzeichen auf Twitch</h3>
+      <ul class="twb">{{range .TwBadges}}<li><img src="{{.Image}}" alt="" width="36" height="36" loading="lazy"><span>{{.Title}}</span></li>{{end}}</ul>{{end}}
+      {{if not (or .Facts .TwBadges .V.Color)}}<p class="pf-empty">Sobald {{.V.Display}} im Chat schreibt, steht hier mehr.</p>{{end}}
+    </section>
   </div>
 
   <section class="pf-hist card" data-in>

@@ -1,0 +1,36 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}"><link rel="stylesheet" href="/static/css/nutzer.css?v={{.Version}}">{{end}}
+{{define "body"}}
+{{template "shell-start" .}}
+{{with .Data.Body}}
+<header class="ph"><h1>Nutzer <span class="count" id="u-total">{{num (int64 .Total)}}</span></h1><p>Alle, die HidekoBot im Chat gesehen hat. Hier legst du fest, was der Bot ihnen erlaubt, und passt {{.Currency}} oder Profil an.</p></header>
+
+<div class="cmdbar">
+  <label class="search">{{template "icon-search"}}<input class="input" type="search" id="u-q" value="{{.Q}}" placeholder="Name suchen" autocomplete="off" aria-label="Name suchen"></label>
+  <div class="tabs" role="group" aria-label="Sortieren">
+    <button class="tab c-violet" type="button" data-sort="" aria-pressed="{{eq .Sort ""}}">Zuletzt da</button>
+    <button class="tab c-lemon" type="button" data-sort="tokens" aria-pressed="{{eq .Sort "tokens"}}">{{.Currency}}</button>
+    <button class="tab c-sky" type="button" data-sort="watch" aria-pressed="{{eq .Sort "watch"}}">Watchtime</button>
+    <button class="tab c-mint" type="button" data-sort="name" aria-pressed="{{eq .Sort "name"}}">Name</button>
+  </div>
+</div>
+
+<div class="ulist box" id="ulist" data-currency="{{.Currency}}">
+  <div class="uhead" aria-hidden="true"><span></span><span>Name</span><span>Rolle</span><span>{{.Currency}}</span><span>Watchtime</span><span>Zuletzt da</span><span></span></div>
+  <div id="urows">{{range .Rows}}{{template "urow" .}}{{else}}<p class="u-empty">Noch niemand. Sobald jemand im Chat schreibt, steht er hier.</p>{{end}}</div>
+  <button class="btn ghost c-violet u-more" type="button" id="u-more"{{if le .Total (len .Rows)}} hidden{{end}}>Mehr zeigen</button>
+</div>
+<template id="tpl-urow"><a class="urow" href="#"><span class="av c-violet"></span><span class="u-who"><b></b><small></small></span><span class="u-role"></span><span class="u-num"></span><span class="u-num"></span><span class="u-seen"></span><span class="u-go">{{template "icon-chev"}}</span></a></template>
+{{end}}
+{{template "shell-end" .}}
+{{end}}
+{{define "urow"}}<a class="urow" href="/panel/nutzer/{{.ID}}">
+  <span class="av c-violet">{{if .Avatar}}<img src="{{.Avatar}}" alt="" width="36" height="36" loading="lazy">{{else}}{{initial .Display}}{{end}}</span>
+  <span class="u-who"><b>{{if .Color}}<i class="u-dot" data-color="{{.Color}}"></i>{{end}}{{.Display}}</b><small>@{{.Login}}</small></span>
+  <span class="u-role">{{template "role-chip" .}}</span>
+  <span class="u-num">{{num .Tokens}}</span>
+  <span class="u-num">{{.Watch}}</span>
+  <span class="u-seen">{{.Seen}}</span>
+  <span class="u-go">{{template "icon-chev"}}</span>
+</a>{{end}}
+{{define "role-chip"}}{{if .Role}}<span class="badge fill {{if eq .Role "ignore"}}c-coral{{else if eq .Role "mod"}}c-mint{{else if eq .Role "vip"}}c-sakura{{else if eq .Role "sub"}}c-violet{{else}}c-sky{{end}}" title="Im Panel festgelegt">{{roleName .Role}}</span>{{else if ne .TwitchAs "everyone"}}<span class="badge">{{roleName .TwitchAs}}</span>{{end}}{{end}}
+{{define "js"}}{{end}}

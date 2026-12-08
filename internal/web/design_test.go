@@ -255,7 +255,7 @@ func lintCSS(t *testing.T, name, src string) []string {
 }
 
 // buttonClasses are the components a <button> may be.
-var buttonClasses = regexp.MustCompile(`\b(btn|tab|cmd-row|nav-item|switch|chip|copy|sort|nav-fold)\b`)
+var buttonClasses = regexp.MustCompile(`\b(btn|tab|cmd-row|nav-item|switch|chip|choice|bchip|copy|sort|nav-fold)\b`)
 
 func TestDesignTemplates(t *testing.T) {
 	reButton := regexp.MustCompile(`<button[^>]*>`)
@@ -309,4 +309,74 @@ func TestNoDashes(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A page's CSS must not take a name the shared CSS already uses: a page rule for ".bar"
+// (a progress bar) once hid the site's top bar. Pages style their own names; a shared
+// component is changed in site.css or nested under a page class.
+func TestPageCSSKeepsSharedNames(t *testing.T) {
+	shared := map[string]string{}
+	for _, f := range []string{"assets/static/css/site.css", "assets/static/css/panel.css"} {
+		for file, src := range readAll(t, f) {
+			for _, n := range ownClasses(src) {
+				shared[n] = path.Base(file)
+			}
+		}
+	}
+	for file, src := range readAll(t, "assets/static/css/*.css") {
+		name := path.Base(file)
+		if name == "site.css" || name == "tokens.css" || name == "panel.css" {
+			continue
+		}
+		for _, n := range leadingClasses(src) {
+			if owner, ok := shared[n]; ok {
+				t.Errorf("%s: .%s is already a name in %s; give the page's thing its own name or nest it", name, n, owner)
+			}
+		}
+	}
+	if got := leadingClasses(".bar { a: b }\n.pf .bar { c: d }\n.x:hover, .y { e: f }"); strings.Join(got, ",") != "bar,pf,x,y" {
+		t.Errorf("leadingClasses: %v", got)
+	}
+	if got := ownClasses(".bar { a: b }\n.hero, .page { c: d }\n.bar:hover { e: f }"); strings.Join(got, ",") != "bar" {
+		t.Errorf("ownClasses: %v", got)
+	}
+}
+
+// leadingClasses lists the classes that start a selector on their own (".bar", ".bar:hover",
+// ".bar i"), not those nested under something else (".pf .bar").
+func leadingClasses(src string) []string {
+	src = regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(src, "")
+	src = regexp.MustCompile(`@media[^{]*\{`).ReplaceAllString(src, "")
+	var out []string
+	seen := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)(?:^|\})\s*([^{}@]+)\{`).FindAllStringSubmatch(src, -1) {
+		for _, sel := range strings.Split(m[1], ",") {
+			sel = strings.TrimSpace(sel)
+			if c := regexp.MustCompile(`^\.([a-zA-Z][\w-]*)`).FindStringSubmatch(sel); c != nil && !seen[c[1]] {
+				seen[c[1]] = true
+				out = append(out, c[1])
+			}
+		}
+	}
+	return out
+}
+
+// ownClasses are the classes shared CSS defines as its own: rules with one selector that
+// starts with the class. A group like ".hero, .page { opacity }" only touches pages' names.
+func ownClasses(src string) []string {
+	src = regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(src, "")
+	src = regexp.MustCompile(`@media[^{]*\{`).ReplaceAllString(src, "")
+	var out []string
+	seen := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)(?:^|\})\s*([^{}@]+)\{`).FindAllStringSubmatch(src, -1) {
+		sel := strings.TrimSpace(m[1])
+		if strings.Contains(sel, ",") {
+			continue
+		}
+		if c := regexp.MustCompile(`^\.([a-zA-Z][\w-]*)`).FindStringSubmatch(sel); c != nil && !seen[c[1]] {
+			seen[c[1]] = true
+			out = append(out, c[1])
+		}
+	}
+	return out
 }

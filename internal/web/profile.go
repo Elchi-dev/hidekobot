@@ -1,6 +1,9 @@
 package web
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -21,13 +24,29 @@ type profileStat struct {
 	Label, Value, Unit, Tone string
 }
 
+type twBadge struct{ Title, Image string }
+
+type badgeCard struct {
+	store.Badge
+	Has      bool
+	When     string
+	Progress int    // percent, for badges on the way
+	Left     string // what is missing, "Noch 7 Stunden"
+}
+
+type profileFact struct{ Label, Value, Sub string }
+
 type profileData struct {
-	V        store.Viewer
-	Badges   []store.Badge
-	Stats    []profileStat
-	History  []profileRow
-	Currency string
-	Since    string
+	V          store.Viewer
+	Badges     []store.Badge
+	Collection []badgeCard
+	Stats      []profileStat
+	Facts      []profileFact
+	TwBadges   []twBadge
+	History    []profileRow
+	Currency   string
+	Since      string
+	Seen       string
 }
 
 // what a booking says on the profile, when its note does not say it already
@@ -53,14 +72,20 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/p/@"+v.Login, http.StatusMovedPermanently)
 		return
 	}
-	if v.Avatar == "" {
+	if v.ProfileAt == 0 {
 		if u, err := s.tw.UserByLogin(ctx, v.Login); err == nil && u.ID == v.ID {
-			s.st.SetAvatars(ctx, map[string]string{v.ID: u.Avatar})
-			v.Avatar = u.Avatar
+			s.st.SetTwitchInfo(ctx, v.ID, store.TwitchInfo{Avatar: u.Avatar, Created: u.Created, Bio: u.Description}, s.now())
+			v.Avatar, v.TwCreated, v.Bio = u.Avatar, u.Created.Unix(), u.Description
 		}
 	}
 	d := profileData{V: v, Currency: s.st.Setting(ctx, "currency", "Tokens")}
 	d.Badges, _ = s.st.BadgesOf(ctx, v.ID)
+	d.Collection = s.collection(ctx, v, d.Badges)
+	d.TwBadges = s.twBadges(ctx, v.TwBadges)
+	if v.LastSeen > 0 {
+		d.Seen = ago(s.now(), time.Unix(v.LastSeen, 0))
+	}
+	d.Facts = s.facts(v)
 	hist, _ := s.st.History(ctx, v.ID, 30)
 	for _, h := range hist {
 		what := h.Note
@@ -89,11 +114,17 @@ func (s *Server) profile(w http.ResponseWriter, r *http.Request) {
 	if hours == 0 {
 		watch = profileStat{"Zugeschaut", thousands(v.Minutes()), "Minuten", "violet"}
 	}
+	streak := streams(v.Streak) + " am Stück"
+	if v.BestStreak > v.Streak {
+		streak += ", Rekord " + thousands(int64(v.BestStreak))
+	}
 	d.Stats = append(d.Stats, watch,
 		profileStat{"Nachrichten", thousands(v.Messages), "", "mint"},
-		profileStat{"Streak", thousands(int64(v.Streak)), streams(v.Streak), "orange"},
-		profileStat{"Beste Streak", thousands(int64(v.BestStreak)), streams(v.BestStreak), "sakura"},
+		profileStat{"Streak", thousands(int64(v.Streak)), streak, "orange"},
 	)
+	if !v.Excluded {
+		d.Stats = append(d.Stats, profileStat{"Als Erstes im Chat", thousands(int64(v.Firsts)), "mal", "sakura"})
+	}
 	s.render(w, r, 200, "profil", view{Title: v.Display, Data: d})
 }
 
@@ -102,4 +133,100 @@ func streams(n int) string {
 		return "Stream"
 	}
 	return "Streams"
+}
+
+// twBadges turns the Twitch badges of someone's last message into pictures.
+func (s *Server) twBadges(ctx context.Context, raw string) []twBadge {
+	var bs []struct {
+		SetID string `json:"set_id"`
+		ID    string `json:"id"`
+	}
+	if json.Unmarshal([]byte(raw), &bs) != nil || len(bs) == 0 {
+		return nil
+	}
+	pics := s.chatBadges(ctx)
+	var out []twBadge
+	for _, b := range bs {
+		if p, ok := pics[b.SetID+"/"+b.ID]; ok && strings.HasPrefix(p.Image, "https://static-cdn.jtvnw.net/") {
+			out = append(out, twBadge{Title: p.Title, Image: p.Image})
+		}
+	}
+	return out
+}
+
+// collection is every badge one can have on a profile: what someone has, and what is next.
+func (s *Server) collection(ctx context.Context, v store.Viewer, has []store.Badge) []badgeCard {
+	all, _ := s.st.AllBadges(ctx)
+	held := map[string]store.Badge{}
+	for _, b := range has {
+		held[b.ID] = b
+	}
+	hours := v.Minutes() / 60
+	var out []badgeCard
+	nextHour := true
+	for _, b := range all {
+		h, ok := held[b.ID]
+		c := badgeCard{Badge: b, Has: ok}
+		if ok {
+			c.When = time.Unix(h.At, 0).In(berlin).Format("02.01.2006")
+			out = append(out, c)
+			continue
+		}
+		switch {
+		case b.Kind != "auto" || b.ID == "early" || b.ID == "broadcaster" || b.ID == "mod" || b.ID == "vip" || b.ID == "sub":
+			continue // not something to work towards
+		case strings.HasPrefix(b.ID, "h"):
+			if !nextHour {
+				continue
+			}
+			nextHour = false
+			for _, hb := range store.HourBadges {
+				if hb.ID == b.ID {
+					c.Progress = int(min(100, hours*100/hb.Hours))
+					c.Left = fmt.Sprintf("Noch %s %s", thousands(hb.Hours-hours), map[bool]string{true: "Stunde", false: "Stunden"}[hb.Hours-hours == 1])
+				}
+			}
+		case b.ID == "streak10":
+			c.Progress = min(100, v.Streak*10)
+			c.Left = fmt.Sprintf("Noch %d %s am Stück", 10-v.Streak, streams(10-v.Streak))
+		case b.ID == "first":
+			c.Left = "Einmal als Erstes im Chat sein"
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+func (s *Server) facts(v store.Viewer) []profileFact {
+	var out []profileFact
+	if v.FollowedAt > 0 {
+		at := time.Unix(v.FollowedAt, 0)
+		out = append(out, profileFact{"Folgt Kazu seit", at.In(berlin).Format("02.01.2006"), since(s.now(), at)})
+	}
+	if v.TwCreated > 0 {
+		at := time.Unix(v.TwCreated, 0)
+		out = append(out, profileFact{"Auf Twitch seit", at.In(berlin).Format("02.01.2006"), since(s.now(), at)})
+	}
+	if v.LastSeen > 0 {
+		out = append(out, profileFact{"Zuletzt im Chat", ago(s.now(), time.Unix(v.LastSeen, 0)), ""})
+	}
+	return out
+}
+
+// since says how long ago something was, in years, months or days.
+func since(now, t time.Time) string {
+	days := int(now.Sub(t).Hours() / 24)
+	switch {
+	case days >= 730:
+		return fmt.Sprintf("%d Jahre", days/365)
+	case days >= 365:
+		return "Über ein Jahr"
+	case days >= 60:
+		return fmt.Sprintf("%d Monate", days/30)
+	case days >= 30:
+		return "Ein Monat"
+	case days >= 2:
+		return fmt.Sprintf("%d Tage", days)
+	}
+	return "Ganz neu"
 }

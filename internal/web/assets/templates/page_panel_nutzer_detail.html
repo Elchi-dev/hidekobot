@@ -1,0 +1,79 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}"><link rel="stylesheet" href="/static/css/nutzer.css?v={{.Version}}">{{end}}
+{{define "body"}}
+{{template "shell-start" .}}
+{{with .Data.Body}}{{with .V}}
+<a class="back" href="/panel/nutzer">{{template "icon-back"}}Alle Nutzer</a>
+<header class="ud-head box" id="ud" data-id="{{.ID}}"{{if not $.Data.Body.CanEdit}} data-readonly{{end}}>
+  <span class="av ud-av c-violet">{{if .Avatar}}<img src="{{.Avatar}}" alt="" width="72" height="72">{{else}}{{initial .Display}}{{end}}</span>
+  <div class="ud-who">
+    <h1>{{if .Color}}<i class="u-dot" data-color="{{.Color}}"></i>{{end}}{{.Display}}</h1>
+    <p>@{{.Login}} · {{.Seen}}</p>
+  </div>
+  <div class="ud-links">
+    {{if not .Hidden}}<a class="btn small c-sky" href="/p/@{{.Login}}" target="_blank" rel="noopener">{{template "icon-user"}}Profil</a>{{end}}
+    <a class="btn small c-violet" href="https://www.twitch.tv/{{.Login}}" target="_blank" rel="noopener">{{template "twitchglyph"}}Twitch</a>
+  </div>
+</header>
+
+<div class="ud-grid">
+  <div class="ud-col">
+    <section class="box">
+      <h2>Rechte im Chat</h2>
+      <p>Was HidekoBot dieser Person erlaubt. Das ändert nur die Befehle von HidekoBot, nicht die Rechte auf Twitch. Kazu hat immer alle Rechte.</p>
+      <div class="choices" role="radiogroup" aria-label="Rechte im Chat">
+        {{range $.Data.Body.Roles}}<button class="choice{{if eq .Key "ignore"}} danger{{end}}" type="button" role="radio" aria-checked="{{eq .Key $.Data.Body.V.Role}}" data-role="{{.Key}}"{{if not $.Data.Body.CanEdit}} disabled{{end}}><b>{{.Label}}</b><small>{{.Hint}}</small></button>{{end}}
+      </div>
+    </section>
+
+    <section class="box ud-tokens">
+      <h2>{{$.Data.Body.Currency}}</h2>
+      <p class="ud-bal"><b id="ud-bal">{{num .Tokens}}</b><span>{{$.Data.Body.Currency}}{{if .Rank}} · Platz {{.Rank}}{{end}}</span></p>
+      {{if $.Data.Body.CanEdit}}<form class="tok-form" id="tok-form" novalidate>
+        <div class="seg" role="radiogroup" aria-label="Was passieren soll">
+          <button class="chip" type="button" role="radio" aria-checked="true" data-mode="add">Dazugeben</button>
+          <button class="chip" type="button" role="radio" aria-checked="false" data-mode="take">Abziehen</button>
+          <button class="chip" type="button" role="radio" aria-checked="false" data-mode="set">Festlegen</button>
+        </div>
+        <div class="tok-row">
+          <input class="input" type="number" name="amount" min="0" step="1" inputmode="numeric" placeholder="Anzahl" aria-label="Anzahl" required>
+          <input class="input" name="reason" maxlength="80" placeholder="Grund, steht im Verlauf" aria-label="Grund">
+          <button class="btn c-mint" type="submit">Buchen</button>
+        </div>
+      </form>{{end}}
+    </section>
+
+    <section class="box">
+      <h2>Profil</h2>
+      <div class="opts">
+        <div class="opt"><span><b>Öffentliches Profil und Rangliste</b><small>Aus: Profilseite weg, nicht in der Rangliste</small></span><button class="switch" type="button" role="switch" aria-checked="{{not .Hidden}}" data-flag="hidden" data-invert aria-label="Öffentliches Profil"{{if not $.Data.Body.CanEdit}} disabled{{end}}></button></div>
+        <div class="opt"><span><b>Bekommt {{$.Data.Body.Currency}}</b><small>Aus: verdient nichts mehr, zum Beispiel für Bots</small></span><button class="switch" type="button" role="switch" aria-checked="{{not .Excluded}}" data-flag="excluded" data-invert aria-label="Bekommt {{$.Data.Body.Currency}}"{{if not $.Data.Body.CanEdit}} disabled{{end}}></button></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="ud-col">
+    <section class="box">
+      <h2>Abzeichen</h2>
+      <p>Stehen auf dem Profil. Mod, VIP, Sub und Broadcaster kommen von Twitch, die Stunden kommen von selbst wieder.</p>
+      <div class="ubadges">
+        {{range $.Data.Body.Badges}}<button class="bchip c-{{.Tone}}" type="button" aria-pressed="{{.Has}}" data-badge="{{.ID}}" title="{{.About}}"{{if or (eq .Kind "fixed") (eq .ID "broadcaster" "mod" "vip" "sub") (not $.Data.Body.CanEdit)}} disabled{{end}}>{{template "bicon" .Icon}}<span>{{.Name}}</span></button>{{end}}
+      </div>
+    </section>
+
+    <section class="box ud-hist">
+      <h2>Verlauf</h2>
+      <div data-live="hist">{{if $.Data.Body.History}}<ol class="hist">{{range $.Data.Body.History}}<li><time>{{.When}}</time><span>{{.What}}</span><b class="{{if lt .Amount 0}}out{{else}}in{{end}}">{{if ge .Amount 0}}+{{end}}{{num .Amount}}</b></li>{{end}}</ol>
+      {{else}}<p class="hint">Noch keine Buchungen.</p>{{end}}</div>
+      <dl class="ud-facts">
+        <div><dt>Watchtime</dt><dd>{{.Watch}}</dd></div>
+        <div><dt>Nachrichten</dt><dd>{{num .Messages}}</dd></div>
+        <div><dt>Streak</dt><dd>{{.Streak}} (beste {{.BestStreak}})</dd></div>
+        <div><dt>Auf Twitch</dt><dd>{{roleName .TwitchAs}}</dd></div>
+      </dl>
+    </section>
+  </div>
+</div>
+{{end}}{{end}}
+{{template "shell-end" .}}
+{{end}}
+{{define "js"}}{{end}}

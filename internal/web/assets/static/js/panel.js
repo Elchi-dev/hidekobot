@@ -41,6 +41,164 @@ $$('[data-navgroup]').forEach(g => {
   b.addEventListener('click', () => { const open = !g.classList.contains('open'); g.classList.toggle('open', open); b.setAttribute('aria-expanded', open) });
 });
 
+/* ---------- chat colours: dots in the colour someone has in Twitch chat ---------- */
+$$('[data-color]').forEach(el => el.style.setProperty('--chat', el.dataset.color));
+
+/* ---------- economy: every value, an estimate, a save bar ---------- */
+const econ = $('#econ');
+if (econ) {
+  const ro = econ.hasAttribute('data-readonly');
+  const bar = $('#savebar');
+  const num = n => Number(econ.elements[n] && econ.elements[n].value) || 0;
+  const fmt = n => Math.round(n).toLocaleString('de-DE');
+  const estimate = () => {
+    const watch = num('econ_watch') * 12, active = (num('econ_watch') + num('econ_active')) * 12;
+    $('[data-est=watch]').textContent = fmt(watch);
+    $('[data-est=active]').textContent = fmt(active);
+    $('[data-est=evening]').textContent = fmt(active * 3 + num('econ_hello') + Math.min(num('econ_streak_step'), num('econ_streak_max')));
+  };
+  const snapshot = () => JSON.stringify(collect());
+  const collect = () => {
+    const out = {};
+    for (const el of econ.elements) {
+      if (!el.name || el.name === 'se_channel') continue;
+      out[el.name] = el.type === 'number' ? Number(el.value) : el.value;
+    }
+    $$('[data-switch]', econ).forEach(b => { out[b.dataset.switch] = b.getAttribute('aria-checked') === 'true' });
+    return out;
+  };
+  let saved = snapshot();
+  const dirty = () => { const d = snapshot() !== saved; bar.hidden = ro || !d; estimate() };
+  const syncText = () => $$('.et', econ).forEach(et => { const sw = $(`[data-switch="${et.dataset.group}"]`, econ); et.classList.toggle('off', !!sw && sw.getAttribute('aria-checked') !== 'true') });
+  econ.addEventListener('input', dirty);
+  $$('[data-switch]', econ).forEach(b => b.addEventListener('click', () => {
+    if (ro) return;
+    const on = b.getAttribute('aria-checked') !== 'true';
+    // the two Hype Train texts share one switch
+    $$(`[data-switch="${b.dataset.switch}"]`, econ).forEach(x => x.setAttribute('aria-checked', on));
+    syncText(); dirty();
+  }));
+  $('#econ-reset').addEventListener('click', () => location.reload());
+  econ.addEventListener('submit', async e => {
+    e.preventDefault();
+    const bad = [...econ.elements].find(el => el.willValidate && !el.checkValidity());
+    if (bad) { bad.focus(); say('Bitte eine Zahl im erlaubten Bereich.'); return }
+    const btn = $('[type=submit]', bar); btn.disabled = true;
+    try { await api('/panel/api/economy', collect()); saved = snapshot(); dirty(); say('Gespeichert') }
+    catch (err) { say(err.message) }
+    finally { btn.disabled = false }
+  });
+  window.addEventListener('beforeunload', e => { if (!bar.hidden) e.preventDefault() });
+  const imp = $('#se-import');
+  imp && imp.addEventListener('click', async () => {
+    const res = $('#imp-res'); imp.disabled = true; res.classList.add('busy');
+    imp.textContent = 'Läuft, kann eine Minute dauern';
+    try {
+      const r = await api('/panel/api/economy/import', { channel: econ.elements.se_channel.value });
+      say(`${r.imported.toLocaleString('de-DE')} Zuschauer übernommen`);
+      await refreshRegions();
+    } catch (err) { say(err.message) }
+    finally { imp.disabled = false; imp.textContent = 'Übernehmen'; $('#imp-res').classList.remove('busy') }
+  });
+  syncText(); estimate();
+}
+
+/* ---------- users: search and sort without reloading ---------- */
+const urows = $('#urows');
+if (urows) {
+  const tpl = $('#tpl-urow'), more = $('#u-more'), q = $('#u-q'), total = $('#u-total');
+  let sort = new URLSearchParams(location.search).get('sort') || '', shown = $$('.urow', urows).length, t = 0, seq = 0;
+  const chip = u => {
+    const role = u.role || (u.twitchAs !== 'everyone' ? u.twitchAs : '');
+    if (!role) return null;
+    const names = { broadcaster: 'Broadcaster', mod: 'Mod', vip: 'VIP', sub: 'Sub', everyone: 'Zuschauer', ignore: 'Ignoriert' };
+    const tones = { ignore: 'c-coral', mod: 'c-mint', vip: 'c-sakura', sub: 'c-violet', everyone: 'c-sky' };
+    const b = document.createElement('span');
+    b.className = u.role ? 'badge fill ' + tones[u.role] : 'badge';
+    if (u.role) b.title = 'Im Panel festgelegt';
+    b.textContent = names[role];
+    return b;
+  };
+  const rowFor = u => {
+    const a = tpl.content.firstElementChild.cloneNode(true);
+    a.href = '/panel/nutzer/' + u.id;
+    const av = $('.av', a);
+    if (u.avatar) { const i = document.createElement('img'); i.src = u.avatar; i.alt = ''; i.width = i.height = 36; i.loading = 'lazy'; av.append(i) } else av.textContent = (u.name[0] || '?').toUpperCase();
+    const b = $('.u-who b', a);
+    if (u.color) { const d = document.createElement('i'); d.className = 'u-dot'; d.style.setProperty('--chat', u.color); b.append(d) }
+    b.append(u.name);
+    $('.u-who small', a).textContent = '@' + u.login;
+    const c = chip(u); if (c) $('.u-role', a).append(c);
+    const nums = $$('.u-num', a); nums[0].textContent = u.tokens.toLocaleString('de-DE'); nums[1].textContent = u.watch;
+    $('.u-seen', a).textContent = u.seen;
+    return a;
+  };
+  const load = async (append = false) => {
+    const my = ++seq;
+    const p = new URLSearchParams({ q: q.value, sort, ab: append ? shown : 0 });
+    const r = await api('/panel/api/nutzer?' + p);
+    if (my !== seq) return;
+    const rows = r.users.map(rowFor);
+    if (append) urows.append(...rows); else urows.replaceChildren(...rows);
+    if (!append && !rows.length) { const e = document.createElement('p'); e.className = 'u-empty'; e.textContent = q.value ? 'Niemand mit diesem Namen.' : 'Noch niemand.'; urows.append(e) }
+    shown = (append ? shown : 0) + rows.length;
+    more.hidden = shown >= r.total;
+    total.textContent = r.total.toLocaleString('de-DE');
+    history.replaceState(null, '', '?' + new URLSearchParams(Object.entries({ q: q.value, sort }).filter(([, v]) => v)));
+  };
+  q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => load().catch(e => say(e.message)), 180) });
+  $$('[data-sort]').forEach(b => b.addEventListener('click', () => {
+    sort = b.dataset.sort;
+    $$('[data-sort]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    load().catch(e => say(e.message));
+  }));
+  more.addEventListener('click', () => load(true).catch(e => say(e.message)));
+}
+
+/* ---------- one user: role, Tokens, profile, badges ---------- */
+const ud = $('#ud');
+if (ud && !ud.hasAttribute('data-readonly')) {
+  const base = '/panel/api/nutzer/' + ud.dataset.id;
+  $$('[data-role]').forEach(b => b.addEventListener('click', async () => {
+    const before = $('[data-role][aria-checked=true]');
+    $$('[data-role]').forEach(x => x.setAttribute('aria-checked', x === b));
+    try { await api(base, { role: b.dataset.role }); say('Gespeichert: ' + $('b', b).textContent) }
+    catch (err) { $$('[data-role]').forEach(x => x.setAttribute('aria-checked', x === before)); say(err.message) }
+  }));
+  $$('[data-flag]').forEach(b => b.addEventListener('click', async () => {
+    const on = b.getAttribute('aria-checked') !== 'true';
+    b.setAttribute('aria-checked', on);
+    try { await api(base, { [b.dataset.flag]: b.hasAttribute('data-invert') ? !on : on }); say('Gespeichert') }
+    catch (err) { b.setAttribute('aria-checked', !on); say(err.message) }
+  }));
+  $$('[data-badge]').forEach(b => b.addEventListener('click', async () => {
+    const on = b.getAttribute('aria-pressed') !== 'true';
+    b.setAttribute('aria-pressed', on);
+    try { await api(base + '/abzeichen', { badge: b.dataset.badge, on }) }
+    catch (err) { b.setAttribute('aria-pressed', !on); say(err.message) }
+  }));
+  const form = $('#tok-form');
+  if (form) {
+    let mode = 'add';
+    $$('[data-mode]', form).forEach(b => b.addEventListener('click', () => {
+      mode = b.dataset.mode;
+      $$('[data-mode]', form).forEach(x => x.setAttribute('aria-checked', x === b));
+      form.elements.amount.placeholder = mode === 'set' ? 'Neuer Kontostand' : 'Anzahl';
+    }));
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const amount = Number(form.elements.amount.value);
+      if (!form.elements.amount.value || !Number.isInteger(amount) || amount < 0) { form.elements.amount.focus(); say('Bitte eine ganze Zahl.'); return }
+      try {
+        const r = await api(base + '/tokens', { mode, amount, reason: form.elements.reason.value });
+        $('#ud-bal').textContent = r.tokens.toLocaleString('de-DE');
+        form.reset(); say('Gebucht');
+        await refreshRegions();
+      } catch (err) { say(err.message) }
+    });
+  }
+}
+
 /* ---------- commands: a table with tabs, sorting, quick switches, bulk actions and the editor inside the row ---------- */
 const root = $('#cmdapp');
 if (!root) return;

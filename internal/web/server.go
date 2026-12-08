@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Elchi-dev/hidekobot/internal/bot"
@@ -54,10 +55,17 @@ type Server struct {
 	bot   *bot.Bot
 	stat  http.Handler
 	now   func() time.Time
+
+	seBase string // StreamElements API, for the watch time import
+
+	badgeMu   sync.Mutex
+	badges    map[string]twitch.ChatBadge // Twitch chat badge pictures, "set/id"
+	badgesAt  time.Time
+	importing sync.Mutex
 }
 
 func New(cfg *config.Config, st *store.Store, tw *twitch.Client, box *secret.Box, log *slog.Logger) (*Server, error) {
-	s := &Server{cfg: cfg, st: st, tw: tw, box: box, log: log, hub: NewHub(), panel: NewHub(), chat: NewHub(), now: time.Now}
+	s := &Server{cfg: cfg, st: st, tw: tw, box: box, log: log, hub: NewHub(), panel: NewHub(), chat: NewHub(), now: time.Now, seBase: "https://api.streamelements.com/kappa/v2"}
 	if err := s.parseTemplates(); err != nil {
 		return nil, err
 	}
@@ -108,6 +116,12 @@ func (s *Server) parseTemplates() error {
 		},
 		"lower": strings.ToLower,
 		"clock": func(t time.Time) string { return t.In(berlin).Format("15:04") },
+		"date": func(t time.Time) string {
+			return t.In(berlin).Format("02.01.2006") + " um " + t.In(berlin).Format("15:04")
+		},
+		"int64":    func(n int) int64 { return int64(n) },
+		"roleName": func(r string) string { return roleNames[r] },
+		"div":      func(a, b int64) int64 { return a / max(b, 1) },
 		"initial": func(s string) string {
 			for _, r := range s {
 				return strings.ToUpper(string(r))
@@ -147,6 +161,15 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /panel/api/befehle/{name}", s.apiSaveCommand)
 	m.HandleFunc("POST /panel/api/befehle/{name}/schalten", s.apiToggleCommand)
 	m.HandleFunc("POST /panel/api/befehle/{name}/loeschen", s.apiDeleteCommand)
+	m.HandleFunc("GET /panel/economy", s.panelEconomy)
+	m.HandleFunc("POST /panel/api/economy", s.apiSaveEconomy)
+	m.HandleFunc("POST /panel/api/economy/import", s.apiImportEconomy)
+	m.HandleFunc("GET /panel/nutzer", s.panelUsers)
+	m.HandleFunc("GET /panel/nutzer/{id}", s.panelUser)
+	m.HandleFunc("GET /panel/api/nutzer", s.apiUsers)
+	m.HandleFunc("POST /panel/api/nutzer/{id}", s.apiSaveUser)
+	m.HandleFunc("POST /panel/api/nutzer/{id}/tokens", s.apiUserTokens)
+	m.HandleFunc("POST /panel/api/nutzer/{id}/abzeichen", s.apiUserBadge)
 	m.HandleFunc("GET /panel/verbindungen", s.panelConnections)
 	m.HandleFunc("GET /panel/zugriff", s.panelAccess)
 	m.HandleFunc("GET /panel/einrichtung", s.setup)

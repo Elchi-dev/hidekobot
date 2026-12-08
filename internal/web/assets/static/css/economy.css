@@ -1,0 +1,52 @@
+/* Economy: every value in its own row, an estimate up top, a save bar that only shows when something changed. */
+.econ { display: grid; gap: var(--s-4); padding-bottom: var(--s-9) }
+.econ .box + .box { margin-top: 0 }
+.econ-top { grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); align-items: end; justify-items: stretch; gap: var(--s-5) }
+.econ-est { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3) }
+.est { display: grid; gap: var(--s-1); padding: var(--s-3) var(--s-4); border-radius: var(--r-l); background: var(--surface-2) }
+.est span { color: var(--ink-3); font-size: var(--fs-xs); font-weight: 700 }
+.est b { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-2xl); line-height: var(--lh-tight); color: var(--ci); font-variant-numeric: tabular-nums }
+.est small { color: var(--ink-3); font-size: var(--fs-xs) }
+
+.econ-group { justify-items: stretch }
+.ef-list { display: grid; border-radius: var(--r-l); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line) }
+.ef { display: grid; grid-template-columns: minmax(0, 1fr) 176px minmax(0, 220px); align-items: center; gap: var(--s-4); padding: var(--s-3) var(--s-4); cursor: text }
+.ef + .ef { box-shadow: 0 -1px 0 var(--line) }
+.ef:nth-child(even) { background: var(--zebra) }
+.ef-l { display: grid; font-weight: 700 }
+.ef-l small { color: var(--ink-3); font-weight: 500; font-size: var(--fs-xs) }
+.ef-in { position: relative; display: block }
+.ef-in .input { padding-right: var(--s-9); text-align: right; font-variant-numeric: tabular-nums; font-weight: 700 }
+.ef-u { position: absolute; right: var(--s-3); top: 50%; translate: 0 -50%; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: var(--fs-xs); font-weight: 700; pointer-events: none }
+.ef-unit { color: var(--ink-3); font-size: var(--fs-s) }
+.ef .input:invalid { box-shadow: inset 0 0 0 2px var(--coral) }
+
+.econ-texts { justify-items: stretch }
+.et { display: grid; gap: var(--s-2) }
+.et + .et { margin-top: var(--s-2) }
+.et-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3) }
+.et-l { font-weight: 700 }
+.et textarea.input { min-height: 0 }
+.et.off textarea { opacity: .5 }
+
+.econ-import { justify-items: stretch }
+.imp-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-3) }
+.imp-row .field { flex: 0 1 280px }
+.imp-res p { color: var(--ink-2) }
+.imp-res b { color: var(--ink); font-weight: 900 }
+.imp-res.busy { opacity: .6 }
+
+.savebar { position: fixed; left: 50%; bottom: calc(var(--fw) + var(--s-5)); z-index: var(--z-toast); translate: -50% 0; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-5); border-radius: var(--r-pill); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2), var(--sh-2); animation: rise var(--t-med) var(--spring) }
+.savebar[hidden] { display: none }
+.savebar > span { font-weight: 700; color: var(--ink-2); white-space: nowrap }
+
+@media (max-width: 1080px) {
+  .econ-top { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 720px) {
+  .econ-est { grid-template-columns: minmax(0, 1fr) }
+  .ef { grid-template-columns: minmax(0, 1fr) 150px; gap: var(--s-1) var(--s-3) }
+  .ef-unit { grid-column: 1 / -1; font-size: var(--fs-xs) }
+  .savebar { left: var(--s-3); right: var(--s-3); translate: none; justify-content: flex-end }
+  .savebar > span { margin-right: auto }
+}

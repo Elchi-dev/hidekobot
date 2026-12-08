@@ -132,7 +132,16 @@ Accents: sakura `#ff7eb6`, orange `#ff9f45`, lemon `#ffd84d`, mint
 - **Rangliste:** a podium for the top three and rows with colour bars that
   swap places live (server-sent events).
 - **Panel:** navigation on the left, the work on the right. Übersicht, Befehle (list, editor and
-  a live chat preview), Verbindungen, Zugriff. Kazu gets a setup wizard on her first sign-in.
+  a live chat preview), Economy (every value, an estimate, a save bar that only shows when
+  something changed, the StreamElements import), Nutzer (a searchable list, one page per person
+  with role, Tokens, profile switches, badges), Verbindungen, Zugriff. Kazu gets a setup wizard
+  on her first sign-in.
+- **Profil:** `/p/@login`. The hero carries the person's Twitch look: picture ringed in their chat
+  colour, their Twitch badges next to their name the way chat shows it. Then the numbers, the
+  badges they have and the next ones with progress, Twitch facts, the history.
+- **Components** live in `site.css` and nowhere else: btn, tab, chip, seg, choice (a card in a
+  radio group), bchip (a badge to switch on and off), switch, input, field, copy, card, badge, av.
+  A page's CSS never reuses a shared class name; the design test checks it.
 - **Verbinden:** a public page to connect the bot account or the channel; only the matching
   Twitch account is accepted, so it needs no panel access.
 

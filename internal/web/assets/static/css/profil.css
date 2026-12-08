@@ -1,24 +1,62 @@
-/* Profil: who someone is in Kazu's chat. A card with picture and badges, the numbers, the history. */
-.pf { display: grid; gap: var(--s-4); max-width: 920px }
-.pf-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3) var(--s-5); padding: var(--s-6) }
-.pf-av { width: 96px; height: 96px; border-radius: var(--r-xl); font-size: var(--fs-3xl); box-shadow: 0 0 0 4px var(--surface), var(--sh-2) }
-.pf-who { display: grid; gap: var(--s-1); min-width: 0 }
-.pf-who h1 { padding-bottom: var(--s-1); font-size: var(--fs-3xl); line-height: var(--lh-tight); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.pf-who p { display: flex; flex-wrap: wrap; column-gap: var(--s-2); color: var(--ink-2); font-weight: 700 }
-.pf-tw .twglyph, .pf-tw svg { width: 18px; height: 18px }
-.pf-badges { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none }
+/* Profil: who someone is in Kazu's chat. The hero carries their Twitch look (picture, chat colour,
+   badges), then the numbers, the badges they have and the ones on the way, Twitch facts, history. */
+.pf { display: grid; gap: var(--s-4); max-width: 1020px }
+
+.pf-hero { --chat: var(--violet); position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-4) var(--s-6); padding: var(--s-7) var(--s-7) var(--s-6); overflow: hidden; background: linear-gradient(170deg, color-mix(in srgb, var(--chat) 22%, transparent), transparent 55%), var(--glass) }
+.pf-av { width: 128px; height: 128px; border-radius: var(--r-2xl); font-size: var(--fs-3xl); background: var(--chat); box-shadow: 0 0 0 4px var(--surface), 0 0 0 7px var(--chat), var(--sh-2) }
+.pf-who { display: grid; gap: var(--s-2); min-width: 0 }
+.pf-who h1 { padding-bottom: var(--s-1); font-size: var(--fs-name); line-height: var(--lh-tight); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.pf-meta { display: flex; flex-wrap: wrap; column-gap: var(--s-2); color: var(--ink-2); font-weight: 700 }
+.pf-bio { max-width: 560px; color: var(--ink-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.pf-tw { align-self: start }
+.pf-tw svg { width: 18px; height: 18px }
+.pf-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3) var(--s-5); padding-top: var(--s-4); box-shadow: 0 -1px 0 var(--line) }
+.pf-badges { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none }
 .pf-badges:empty { display: none }
-.pb { display: inline-flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-3) var(--s-1) var(--s-2); border-radius: var(--r-pill); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); font-weight: 900; font-size: var(--fs-s); cursor: default }
-.pb .ico { width: 22px; height: 22px; padding: var(--s-1); border-radius: var(--r-pill); background: var(--c); color: var(--on-accent); stroke-width: 2.4 }
+.pb { display: inline-flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-3) var(--s-1) var(--s-1); border-radius: var(--r-pill); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); font-weight: 900; font-size: var(--fs-s); cursor: default }
+.pb .ico { width: 26px; height: 26px; padding: var(--s-1); border-radius: var(--r-pill); background: var(--c); color: var(--on-accent); stroke-width: 2.4 }
+.pf-chat { display: flex; align-items: center; gap: var(--s-3); margin-left: auto }
+.pf-chat-k { color: var(--ink-3); font-size: var(--fs-xs); font-weight: 700 }
+.tw-line { display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-m); background: var(--tw-bg); color: var(--tw-ink); font-family: var(--font-system); font-size: var(--fs-s); box-shadow: inset 0 0 0 1px var(--tw-line) }
+.tw-line img { width: 18px; height: 18px; border-radius: var(--r-s) }
+.tw-line b { margin-left: var(--s-1); color: var(--chat, var(--tw-ink)); font-weight: 700 }
 
 .pf-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3) }
-.pf-stat { display: grid; gap: var(--s-1); padding: var(--s-5) var(--s-5) var(--s-4) }
+.pf-stat { display: grid; align-content: start; gap: var(--s-1); padding: var(--s-5) var(--s-5) var(--s-4) }
 .pf-stat .k { color: var(--ink-3); font-size: var(--fs-s); font-weight: 700 }
-.pf-stat .v { font-family: var(--font-display); font-size: var(--fs-2xl); color: var(--ci); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.pf-stat .v small { margin-left: var(--s-2); font-family: var(--font-text); font-size: var(--fs-s); font-weight: 700; color: var(--ink-3) }
+.pf-stat .v { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-2); font-family: var(--font-display); font-size: var(--fs-2xl); color: var(--ci); font-variant-numeric: tabular-nums }
+.pf-stat .v small { font-family: var(--font-text); font-size: var(--fs-s); font-weight: 700; color: var(--ink-3) }
+
+.pf-two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s-4); align-items: start }
+.pf-col { display: grid; gap: var(--s-3); padding: var(--s-6) }
+.pf-col h2, .pf-hist h2 { font-size: var(--fs-xl) }
+.pf-col h3 { margin-top: var(--s-2); color: var(--ink-2); font-family: var(--font-text); font-weight: 900; font-size: var(--fs-s) }
+
+.pf-coll ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s-2); margin: 0; padding: 0; list-style: none }
+.bc { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2); border-radius: var(--r-l); background: var(--surface-2) }
+.bc-ico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-pill); background: var(--c); color: var(--on-accent) }
+.bc-ico .ico { width: 22px; height: 22px; stroke-width: 2.2 }
+.bc-t { display: grid; gap: var(--s-1); min-width: 0 }
+.bc-t b { font-weight: 900 }
+.bc-t small { color: var(--ink-3); font-size: var(--fs-xs) }
+.bc.todo { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line) }
+.bc.todo .bc-ico { background: var(--surface-2); color: var(--ink-3); box-shadow: inset 0 0 0 1.5px var(--line-2) }
+.bc.todo .bc-t b { color: var(--ink-2) }
+.meter { display: block; height: 6px; margin-top: var(--s-1); border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden }
+.meter i { display: block; width: calc(var(--p, 0) * 1%); height: 100%; border-radius: inherit; background: var(--c); transition: width var(--t-xslow) var(--ease) }
+
+.facts { display: grid; gap: var(--s-2); margin: 0 }
+.facts div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); padding: var(--s-3) var(--s-4); border-radius: var(--r-l); background: var(--surface-2) }
+.facts dt { color: var(--ink-3); font-size: var(--fs-s); font-weight: 700 }
+.facts dd { display: flex; align-items: center; gap: var(--s-2); margin: 0; font-weight: 900; text-align: right; font-variant-numeric: tabular-nums }
+.facts dd small { padding: 0 var(--s-2); border-radius: var(--r-pill); background: var(--surface-3); color: var(--ink-2); font-size: var(--fs-xs); font-weight: 700 }
+.swatch { display: inline-block; width: 16px; height: 16px; border-radius: var(--r-s); background: var(--chat); box-shadow: inset 0 0 0 1px var(--line-2) }
+.twb { display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none }
+.twb li { display: flex; align-items: center; gap: var(--s-3); font-weight: 700 }
+.twb img { width: 36px; height: 36px; padding: var(--s-1); border-radius: var(--r-m); background: var(--tw-bg) }
 
 .pf-hist { padding: var(--s-6) }
-.pf-hist h2 { margin-bottom: var(--s-3); font-size: var(--fs-xl) }
+.pf-hist h2 { margin-bottom: var(--s-3) }
 .pf-hist ol { display: grid; margin: 0; padding: 0; list-style: none; border-radius: var(--r-m); overflow: hidden }
 .pf-hist li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: baseline; gap: var(--s-3); padding: var(--s-2) var(--s-3) }
 .pf-hist li:nth-child(even) { background: var(--zebra) }
@@ -29,16 +67,21 @@
 .pf-hist b.out { color: var(--coral-ink) }
 .pf-empty { color: var(--ink-2) }
 
+@media (max-width: 900px) {
+  .pf-two { grid-template-columns: minmax(0, 1fr) }
+}
 @media (max-width: 720px) {
-  .pf-card { grid-template-columns: auto minmax(0, 1fr); padding: var(--s-5) }
-  .pf-av { width: 72px; height: 72px; font-size: var(--fs-2xl) }
+  .pf-hero { grid-template-columns: auto minmax(0, 1fr); gap: var(--s-4); padding: var(--s-5) }
+  .pf-av { width: 84px; height: 84px; border-radius: var(--r-xl); font-size: var(--fs-2xl) }
   .pf-who h1 { font-size: var(--fs-2xl) }
-  .pf-who p { display: grid }
-  .pf-who .dot-sep { display: none }
+  .pf-meta { display: grid }
+  .pf-meta .dot-sep { display: none }
+  .pf-bio { grid-column: 1 / -1 }
   .pf-tw { grid-column: 1 / -1; justify-self: start }
+  .pf-chat { margin-left: 0 }
   .pf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .pf-stat .v { font-size: var(--fs-xl) }
-  .pf-hist { padding: var(--s-5) }
+  .pf-col, .pf-hist { padding: var(--s-5) }
   .pf-hist li { grid-template-columns: minmax(0, 1fr) auto; padding: var(--s-2) }
   .pf-hist time { grid-column: 1 / -1 }
 }

@@ -68,6 +68,10 @@ func TestEconomy(t *testing.T) {
 	}
 	b.post(t, "notification", "h1", event("channel.hype_train.begin", map[string]any{}))
 	wait(t, func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.hype })
+	wait(t, func() bool { f.mu.Lock(); defer f.mu.Unlock(); return len(f.announced) == 1 })
+	if f.announced[0] != "Hype Train! Solange er fährt, gibt es 2-fach Tokens fürs Zuschauen und Chatten." {
+		t.Fatalf("announcement: %q", f.announced)
+	}
 	b.payWatchers(ctx)
 	if a := tokens(t, st, "u-Anna"); a != 94 {
 		t.Fatalf("hype train: %d", a)
@@ -175,5 +179,59 @@ func TestDeveloperBadge(t *testing.T) {
 	}
 	if bs, _ := st.BadgesOf(ctx, "666"); len(bs) != 0 {
 		t.Fatalf("impostor: %+v", bs)
+	}
+}
+
+func TestFollowBeforeTheBot(t *testing.T) {
+	b, f, st := setup(t)
+	f.mu.Lock()
+	f.followers = map[string]string{"u-Old": "2024-03-12T18:00:00Z"}
+	f.mu.Unlock()
+	b.post(t, "notification", "o1", chat("Old", "hallo"))
+	b.post(t, "notification", "n1", chat("New", "hallo"))
+	wait(t, func() bool { return tokens(t, st, "u-Old") >= 120 })
+	time.Sleep(30 * time.Millisecond)
+	if o, n := tokens(t, st, "u-Old"), tokens(t, st, "u-New"); o != 50+20+100 || n != 20 {
+		t.Fatalf("Old %d New %d", o, n)
+	}
+	h, _ := st.History(context.Background(), "u-Old", 5)
+	if h[0].Note != "Folgt seit 12.03.2024" {
+		t.Fatalf("note: %+v", h[0])
+	}
+	// asked once; the next message does not ask Twitch again
+	f.mu.Lock()
+	f.followers["u-New"] = "2026-12-01T10:00:00Z"
+	f.mu.Unlock()
+	b.post(t, "notification", "n2", chat("New", "nochmal"))
+	time.Sleep(30 * time.Millisecond)
+	if n := tokens(t, st, "u-New"); n != 20 {
+		t.Fatalf("asked Twitch again within a day: %d", n)
+	}
+}
+
+func TestRoleOverride(t *testing.T) {
+	b, f, st := setup(t)
+	ctx := context.Background()
+	st.SaveCommand(ctx, store.Command{Name: "geheim", Kind: "mods", Summary: "x", Response: "psst", Level: "mod", Enabled: true}, true)
+	// a mod whose role the panel set to viewer loses mod commands
+	b.post(t, "notification", "r1", chat("Mia", "hallo", "moderator"))
+	wait(t, func() bool { _, err := st.ViewerByID(ctx, "u-Mia"); return err == nil })
+	st.SetRole(ctx, "u-Mia", "everyone")
+	b.post(t, "notification", "r2", chat("Mia", "!geheim", "moderator"))
+	// a viewer set to mod gets them
+	b.post(t, "notification", "r3", chat("Tom", "hallo"))
+	wait(t, func() bool { _, err := st.ViewerByID(ctx, "u-Tom"); return err == nil })
+	st.SetRole(ctx, "u-Tom", "mod")
+	b.post(t, "notification", "r4", chat("Tom", "!geheim"))
+	// someone ignored gets nothing at all
+	b.post(t, "notification", "r5", chat("Zed", "hallo"))
+	wait(t, func() bool { _, err := st.ViewerByID(ctx, "u-Zed"); return err == nil })
+	st.SetRole(ctx, "u-Zed", "ignore")
+	st.SaveCommand(ctx, store.Command{Name: "hi", Kind: "fun", Summary: "x", Response: "hallo {user}", Level: "everyone", Enabled: true}, true)
+	b.post(t, "notification", "r6", chat("Zed", "!hi"))
+	time.Sleep(60 * time.Millisecond)
+	got := f.messages()
+	if len(got) != 1 || got[0].Text != "psst" {
+		t.Fatalf("overrides: %+v", got)
 	}
 }

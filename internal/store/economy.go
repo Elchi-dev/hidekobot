@@ -4,9 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 )
+
+var reColor = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 
 // ErrNotEnough means a debit would take a balance below zero.
 var ErrNotEnough = errors.New("not enough tokens")
@@ -29,19 +32,29 @@ type Viewer struct {
 	LastStream  string `json:"-"`
 	Firsts      int    `json:"firsts"`
 	Roles       string `json:"-"`
-	Excluded    bool   `json:"-"`
-	Hidden      bool   `json:"-"`
+	Excluded    bool   `json:"excluded"`
+	Hidden      bool   `json:"hidden"`
+	Role        string `json:"role"`
+	Color       string `json:"color"`
+	TwBadges    string `json:"-"`
+	FollowedAt  int64  `json:"followedAt"`
+	FollowCheck int64  `json:"-"`
+	TwCreated   int64  `json:"twCreated"`
+	Bio         string `json:"bio"`
+	ProfileAt   int64  `json:"-"`
 	Rank        int    `json:"rank"`
 }
 
 // Minutes is all the watch time, counted here and imported from the bot before.
 func (v Viewer) Minutes() int64 { return v.WatchMin + v.ImportedMin }
 
-const viewerCols = `user_id, login, display, avatar, tokens, watch_min, imported_min, messages, first_seen, last_seen, last_chat, streak, best_streak, last_stream, firsts, roles, excluded, hidden`
+const viewerCols = `user_id, login, display, avatar, tokens, watch_min, imported_min, messages, first_seen, last_seen, last_chat, streak, best_streak, last_stream, firsts, roles, excluded, hidden,
+	role, color, tw_badges, followed_at, follow_checked, tw_created, bio, profile_at`
 
 func scanViewer(row interface{ Scan(...any) error }) (Viewer, error) {
 	var v Viewer
-	err := row.Scan(&v.ID, &v.Login, &v.Display, &v.Avatar, &v.Tokens, &v.WatchMin, &v.ImportedMin, &v.Messages, &v.FirstSeen, &v.LastSeen, &v.LastChat, &v.Streak, &v.BestStreak, &v.LastStream, &v.Firsts, &v.Roles, &v.Excluded, &v.Hidden)
+	err := row.Scan(&v.ID, &v.Login, &v.Display, &v.Avatar, &v.Tokens, &v.WatchMin, &v.ImportedMin, &v.Messages, &v.FirstSeen, &v.LastSeen, &v.LastChat, &v.Streak, &v.BestStreak, &v.LastStream, &v.Firsts, &v.Roles, &v.Excluded, &v.Hidden,
+		&v.Role, &v.Color, &v.TwBadges, &v.FollowedAt, &v.FollowCheck, &v.TwCreated, &v.Bio, &v.ProfileAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, ErrNotFound
 	}
@@ -181,8 +194,15 @@ func (s *Store) GivenSince(ctx context.Context, id string, since time.Time) int6
 	return n.Int64
 }
 
-// Chatted records a chat message: names, roles, counts. It returns the viewer as they were before.
-func (s *Store) Chatted(ctx context.Context, w Who, roles string, at time.Time) (Viewer, error) {
+// Chat is what a chat message tells about its writer.
+type Chat struct {
+	Roles  string // broadcaster,moderator,...
+	Color  string // #RRGGBB or empty
+	Badges string // the Twitch badges as JSON
+}
+
+// Chatted records a chat message: names, roles, colour, counts. It returns the viewer as they were before.
+func (s *Store) Chatted(ctx context.Context, w Who, c Chat, at time.Time) (Viewer, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Viewer{}, err
@@ -196,8 +216,12 @@ func (s *Store) Chatted(ctx context.Context, w Who, roles string, at time.Time) 
 	if err != nil {
 		return before, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE viewers SET messages = messages + 1, last_chat = ?, last_seen = ?, roles = ?,
-		first_seen = CASE WHEN first_seen = 0 THEN ? ELSE first_seen END WHERE user_id = ?`, now, now, roles, now, w.ID); err != nil {
+	color := c.Color
+	if !reColor.MatchString(color) {
+		color = ""
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE viewers SET messages = messages + 1, last_chat = ?, last_seen = ?, roles = ?, color = ?, tw_badges = ?,
+		first_seen = CASE WHEN first_seen = 0 THEN ? ELSE first_seen END WHERE user_id = ?`, now, now, c.Roles, color, c.Badges, now, w.ID); err != nil {
 		return before, err
 	}
 	return before, tx.Commit()
@@ -397,11 +421,198 @@ func (s *Store) ResetEconomy(ctx context.Context) error {
 		`DELETE FROM ledger`,
 		`DELETE FROM streams`,
 		`DELETE FROM viewer_badges WHERE badge_id IN (SELECT id FROM badges WHERE kind = 'auto')`,
-		`UPDATE viewers SET tokens = 0, watch_min = 0, messages = 0, streak = 0, best_streak = 0, last_stream = '', firsts = 0, first_seen = 0, last_seen = 0, last_chat = 0`,
+		`UPDATE viewers SET tokens = 0, watch_min = 0, messages = 0, streak = 0, best_streak = 0, last_stream = '', firsts = 0, first_seen = 0, last_seen = 0, last_chat = 0, follow_checked = 0`,
 	} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	// what came from before HidekoBot stays
+	rows, err := s.db.QueryContext(ctx, `SELECT user_id FROM viewers WHERE imported_min > 0`)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		rows.Scan(&id)
+		ids = append(ids, id)
+	}
+	rows.Close()
+	for _, id := range ids {
+		s.EarnedBadges(ctx, id)
+	}
+	return nil
+}
+
+// HourBadges are the watch time steps; Next says how far the next one is.
+var HourBadges = []struct {
+	Hours int64
+	ID    string
+}{{10, "h10"}, {50, "h50"}, {100, "h100"}, {250, "h250"}}
+
+// EarnedBadges grants the badges that follow from the numbers: watch hours, the import.
+func (s *Store) EarnedBadges(ctx context.Context, id string) {
+	var watch, imported int64
+	if err := s.db.QueryRowContext(ctx, `SELECT watch_min, imported_min FROM viewers WHERE user_id = ?`, id).Scan(&watch, &imported); err != nil {
+		return
+	}
+	h := (watch + imported) / 60
+	for _, b := range HourBadges {
+		if h >= b.Hours {
+			s.Grant(ctx, id, b.ID, "")
+		}
+	}
+	if imported > 0 {
+		s.Grant(ctx, id, "early", "")
+	}
+}
+
+// Followed stores when a viewer followed (0: not following) and when that was checked.
+func (s *Store) Followed(ctx context.Context, id string, at, checked time.Time) error {
+	var a int64
+	if !at.IsZero() {
+		a = at.Unix()
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE viewers SET followed_at = ?, follow_checked = ? WHERE user_id = ?`, a, checked.Unix(), id)
+	return err
+}
+
+// TwitchInfo is what Twitch's user API says about a viewer.
+type TwitchInfo struct {
+	Avatar  string
+	Created time.Time
+	Bio     string
+}
+
+func (s *Store) SetTwitchInfo(ctx context.Context, id string, t TwitchInfo, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE viewers SET avatar = ?, tw_created = ?, bio = ?, profile_at = ? WHERE user_id = ?`, t.Avatar, t.Created.Unix(), t.Bio, at.Unix(), id)
+	return err
+}
+
+// StaleProfiles lists logins whose Twitch info is older than a time, most recently seen first.
+func (s *Store) StaleProfiles(ctx context.Context, before time.Time, n int) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT login FROM viewers WHERE excluded = 0 AND profile_at < ? ORDER BY last_seen DESC LIMIT ?`, before.Unix(), n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var l string
+		rows.Scan(&l)
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// SetRole sets what the bot treats a viewer as (” follows Twitch).
+func (s *Store) SetRole(ctx context.Context, id, role string) error {
+	switch role {
+	case "", "ignore", "everyone", "sub", "vip", "mod":
+	default:
+		return errors.New("store: unknown role")
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE viewers SET role = ? WHERE user_id = ?`, role, id)
+	if err == nil {
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+	}
+	return err
+}
+
+// SetHidden takes a viewer off the leaderboard and makes their profile private.
+func (s *Store) SetHidden(ctx context.Context, id string, on bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE viewers SET hidden = ? WHERE user_id = ?`, on, id)
+	return err
+}
+
+// Viewers lists viewers for the panel, most recently seen first; q filters by name.
+func (s *Store) Viewers(ctx context.Context, q, sort string, limit, offset int) ([]Viewer, int, error) {
+	where, args := `1 = 1`, []any{}
+	if q = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(q, "@"))); q != "" {
+		where, args = `(login LIKE ? ESCAPE '\' OR lower(display) LIKE ? ESCAPE '\')`, []any{"%" + likeEscape(q) + "%", "%" + likeEscape(q) + "%"}
+	}
+	order := `last_seen DESC, lower(display)`
+	switch sort {
+	case "tokens":
+		order = `tokens DESC, lower(display)`
+	case "watch":
+		order = `(watch_min + imported_min) DESC, lower(display)`
+	case "name":
+		order = `lower(display)`
+	}
+	var total int
+	s.db.QueryRowContext(ctx, `SELECT count(*) FROM viewers WHERE `+where, args...).Scan(&total)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+viewerCols+` FROM viewers WHERE `+where+` ORDER BY `+order+` LIMIT ? OFFSET ?`, append(args, limit, offset)...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	out := []Viewer{}
+	for rows.Next() {
+		v, err := scanViewer(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, v)
+	}
+	return out, total, rows.Err()
+}
+
+func likeEscape(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+// Imported is one viewer's watch time from the bot Kazu used before.
+type Imported struct {
+	Who     Who
+	Minutes int64
+}
+
+// ImportWatch sets the imported watch time (replacing an earlier import) and grants what follows from it.
+func (s *Store) ImportWatch(ctx context.Context, rows []Imported) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	now := time.Now().Unix()
+	for _, r := range rows {
+		if err := ensureViewer(ctx, tx, r.Who, now); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE viewers SET imported_min = ? WHERE user_id = ?`, r.Minutes, r.Who.ID); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	for _, r := range rows {
+		s.EarnedBadges(ctx, r.Who.ID)
+	}
+	return nil
+}
+
+// AllBadges lists every badge there is.
+func (s *Store) AllBadges(ctx context.Context) ([]Badge, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, about, icon, tone, kind FROM badges ORDER BY sort, name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Badge{}
+	for rows.Next() {
+		var b Badge
+		if err := rows.Scan(&b.ID, &b.Name, &b.About, &b.Icon, &b.Tone, &b.Kind); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
 }

@@ -22,11 +22,14 @@ type ChatMessage struct {
 	MessageID         string                `json:"message_id"`
 	Message           struct{ Text string } `json:"message"`
 	Badges            []Badge               `json:"badges"`
+	Color             string                `json:"color"`
 	SourceBroadcaster *string               `json:"source_broadcaster_user_id"`
 }
 
 type Badge struct {
 	SetID string `json:"set_id"`
+	ID    string `json:"id"`
+	Info  string `json:"info"`
 }
 
 // SetModeratorHook is called when Twitch says a moderator was added or removed.
@@ -43,17 +46,29 @@ func (m ChatMessage) has(set ...string) bool {
 	return false
 }
 
-// level reports whether the chatter may use a command of the given level.
-func (m ChatMessage) level(l string) bool {
-	switch l {
-	case "mod":
-		return m.has("broadcaster", "moderator")
-	case "vip":
-		return m.has("broadcaster", "moderator", "vip")
-	case "sub":
-		return m.has("broadcaster", "moderator", "vip", "subscriber", "founder")
+// rank is what the bot treats the chatter as: Twitch's badges, unless the panel set a role.
+// The broadcaster is always the broadcaster.
+func (m ChatMessage) rank(override string) int {
+	if m.has("broadcaster") {
+		return 4
 	}
-	return true
+	if r, ok := map[string]int{"everyone": 0, "sub": 1, "vip": 2, "mod": 3}[override]; ok {
+		return r
+	}
+	switch {
+	case m.has("moderator"):
+		return 3
+	case m.has("vip"):
+		return 2
+	case m.has("subscriber", "founder"):
+		return 1
+	}
+	return 0
+}
+
+// level reports whether a chatter of a rank may use a command of the given level.
+func level(rank int, l string) bool {
+	return rank >= map[string]int{"everyone": 0, "sub": 1, "vip": 2, "mod": 3}[l]
 }
 
 func (b *Bot) onChat(ctx context.Context, m ChatMessage) {
@@ -69,8 +84,9 @@ func (b *Bot) onChat(ctx context.Context, m ChatMessage) {
 	if st.ChannelID != "" && m.BroadcasterID != st.ChannelID {
 		return
 	}
-	b.econChat(ctx, st, m)
+	who := b.econChat(ctx, st, m)
 	line := Line{At: b.now(), User: m.ChatterName, Text: m.Message.Text}
+	rank := m.rank(who.Role)
 	text := strings.TrimSpace(m.Message.Text)
 	if !strings.HasPrefix(text, "!") {
 		b.addLine(line)
@@ -87,12 +103,17 @@ func (b *Bot) onChat(ctx context.Context, m ChatMessage) {
 		b.addLine(line)
 		return
 	}
-	if !m.level(cmd.Level) {
+	if who.Role == "ignore" && rank < 4 {
+		line.Note = "HidekoBot ignoriert " + m.ChatterName + " (Panel)"
+		b.addLine(line)
+		return
+	}
+	if !level(rank, cmd.Level) {
 		line.Note = "!" + cmd.Name + " ist nur für " + map[string]string{"sub": "Subs", "vip": "VIPs", "mod": "Mods"}[cmd.Level]
 		b.addLine(line)
 		return
 	}
-	if wait := b.onCooldown(cmd, m); wait > 0 {
+	if wait := b.onCooldown(cmd, m, rank); wait > 0 {
 		line.Note = fmt.Sprintf("!%s hat noch %d s Cooldown", cmd.Name, int(math.Ceil(wait.Seconds())))
 		b.addLine(line)
 		return
@@ -185,8 +206,8 @@ func (b *Bot) find(ctx context.Context, name string) (store.Command, bool) {
 }
 
 // onCooldown checks and, if free, starts the command's cooldowns. The broadcaster and mods have none.
-func (b *Bot) onCooldown(c store.Command, m ChatMessage) time.Duration {
-	if m.has("broadcaster", "moderator") {
+func (b *Bot) onCooldown(c store.Command, m ChatMessage, rank int) time.Duration {
+	if rank >= 3 {
 		return 0
 	}
 	b.mu.Lock()

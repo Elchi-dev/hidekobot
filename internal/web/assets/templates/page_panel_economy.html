@@ -1,0 +1,68 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}"><link rel="stylesheet" href="/static/css/economy.css?v={{.Version}}">{{end}}
+{{define "body"}}
+{{template "shell-start" .}}
+{{with .Data.Body}}
+<header class="ph"><h1>Economy</h1><p>Wofür es {{.Currency}} gibt und was HidekoBot dabei sagt. Alles hier gilt sofort, sobald du speicherst.{{if not .CanEdit}} Ändern können nur Kazu und Elchi.{{end}}</p></header>
+
+<form class="econ" id="econ" novalidate{{if not .CanEdit}} data-readonly{{end}}>
+  <section class="box econ-top">
+    <label class="field econ-cur">
+      <span>Name der Währung</span>
+      <input class="input" name="currency" value="{{.Currency}}" maxlength="24" autocomplete="off" required{{if not .CanEdit}} disabled{{end}}>
+    </label>
+    <div class="econ-est" aria-live="polite">
+      <div class="est c-mint"><span>Wer mitschreibt</span><b data-est="active">0</b><small>pro Stunde</small></div>
+      <div class="est c-sky"><span>Wer nur zuschaut</span><b data-est="watch">0</b><small>pro Stunde</small></div>
+      <div class="est c-lemon"><span>Ein Abend mit 3 Stunden, aktiv</span><b data-est="evening">0</b><small>mit Boni</small></div>
+    </div>
+  </section>
+
+  {{range .Groups}}
+  <section class="box econ-group">
+    <h2>{{.Title}}</h2>
+    <p>{{.Text}}</p>
+    <div class="ef-list">
+      {{range .Fields}}<label class="ef">
+        <span class="ef-l">{{.Label}}{{if .Hint}}<small>{{.Hint}}</small>{{end}}</span>
+        <span class="ef-in"><input class="input" type="number" inputmode="numeric" name="{{.Key}}" value="{{.Value}}" min="{{.Min}}" max="{{.Max}}" step="1" required{{if not $.Data.Body.CanEdit}} disabled{{end}}><span class="ef-u">{{if eq .Key "econ_hype"}}fach{{else if eq .Key "econ_active_min"}}Min.{{else}}{{$.Data.Body.Currency}}{{end}}</span></span>
+        {{if .Unit}}<span class="ef-unit">{{.Unit}}</span>{{end}}
+      </label>{{end}}
+    </div>
+  </section>
+  {{end}}
+
+  <section class="box econ-texts">
+    <h2>Was HidekoBot sagt</h2>
+    <p>Mehr schreibt der Bot von sich aus nicht. Leer lassen setzt den Standardtext.</p>
+    {{range .Texts}}<div class="et{{if not .On}} off{{end}}" data-group="{{.Switch}}">
+      <div class="et-head">
+        <span class="et-l">{{.Label}}</span>
+        {{if .Follows}}<span class="hint">Mit dem Schalter darüber</span>{{else}}<button class="switch" type="button" role="switch" aria-checked="{{.On}}" data-switch="{{.Switch}}" aria-label="{{.Label}}"{{if not $.Data.Body.CanEdit}} disabled{{end}}></button>{{end}}
+      </div>
+      <textarea class="input" name="{{.Key}}" rows="2" maxlength="400" placeholder="{{.Default}}" data-default="{{.Default}}"{{if not $.Data.Body.CanEdit}} disabled{{end}}>{{.Value}}</textarea>
+      <span class="hint">Platzhalter: {{.Hint}}</span>
+    </div>{{end}}
+  </section>
+
+  <section class="box econ-import">
+    <h2>Watchtime von StreamElements</h2>
+    <p>StreamElements zählt Kazus Zuschauer schon seit Anfang 2024 mit. Die Stunden zählen fürs Profil und die Stunden-Abzeichen, {{.Currency}} gibt es dafür nicht. Nochmal übernehmen ersetzt die alten Zahlen.</p>
+    <div class="imp-row">
+      <label class="field"><span>Kanal bei StreamElements</span><input class="input" name="se_channel" value="{{.Channel}}" autocomplete="off"{{if not .CanEdit}} disabled{{end}}></label>
+      <button class="btn c-violet" type="button" id="se-import"{{if not .CanEdit}} disabled{{end}}>Übernehmen</button>
+    </div>
+    <div class="imp-res" id="imp-res" data-live="import">{{with .Import}}
+      <p><b>{{num (int64 .Imported)}}</b> Zuschauer mit zusammen <b>{{num (div .Minutes 60)}}</b> Stunden übernommen, am {{date .At}}.{{if .Missing}} {{len .Missing}} Namen gibt es auf Twitch nicht mehr, vermutlich umbenannt: {{range $i, $m := .Missing}}{{if $i}}, {{end}}{{$m}}{{end}}.{{end}}</p>
+    {{else}}<p class="hint">Noch nicht übernommen.</p>{{end}}</div>
+  </section>
+
+  <div class="savebar" id="savebar" hidden>
+    <span>Nicht gespeichert</span>
+    <button class="btn ghost c-coral" type="button" id="econ-reset">Verwerfen</button>
+    <button class="btn primary c-mint" type="submit">Speichern</button>
+  </div>
+</form>
+{{end}}
+{{template "shell-end" .}}
+{{end}}
+{{define "js"}}{{end}}

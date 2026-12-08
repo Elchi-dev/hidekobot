@@ -299,14 +299,12 @@ func (s *Server) RefreshProfiles(ctx context.Context) error {
 		return err
 	}
 	s.panel.Notify()
-	// chatters' pictures for profiles and the leaderboard, a hundred at a time
-	if missing, _ := s.st.WithoutAvatar(ctx, 100); len(missing) > 0 {
-		if users, err := s.tw.UsersByLogin(ctx, missing); err == nil {
-			av := map[string]string{}
+	// chatters' pictures and Twitch details for profiles, a hundred at a time, each once a week
+	if stale, _ := s.st.StaleProfiles(ctx, s.now().Add(-7*24*time.Hour), 100); len(stale) > 0 {
+		if users, err := s.tw.UsersByLogin(ctx, stale); err == nil {
 			for _, u := range users {
-				av[u.ID] = u.Avatar
+				s.st.SetTwitchInfo(ctx, u.ID, store.TwitchInfo{Avatar: u.Avatar, Created: u.Created, Bio: u.Description}, s.now())
 			}
-			s.st.SetAvatars(ctx, av)
 			s.hub.Notify()
 		}
 	}

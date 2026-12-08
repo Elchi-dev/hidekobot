@@ -256,3 +256,55 @@ func (c *Client) Chatters(ctx context.Context, access, broadcaster, moderator st
 	}
 	return out, nil
 }
+
+// Announce sends a chat announcement (a highlighted message) as the bot. Colours: blue,
+// green, orange, purple or primary. It needs the bot as a moderator with
+// moderator:manage:announcements; with the app token it stays in the broadcaster's own chat.
+func (c *Client) Announce(ctx context.Context, broadcaster, moderator, text, color string) error {
+	app, err := c.AppToken(ctx)
+	if err != nil {
+		return err
+	}
+	q := url.Values{"broadcaster_id": {broadcaster}, "moderator_id": {moderator}}
+	return c.doJSON(ctx, http.MethodPost, c.APIBase+"/chat/announcements?"+q.Encode(), app, map[string]any{"message": text, "color": color, "for_source_only": true}, nil)
+}
+
+// ChatBadge is one version of a Twitch chat badge.
+type ChatBadge struct {
+	Title string `json:"title"`
+	Image string `json:"image_url_2x"`
+	Big   string `json:"image_url_4x"`
+}
+
+// ChatBadges returns Twitch's global chat badges and a channel's own (sub, bits), keyed
+// "set_id/id". The channel's win over the global ones.
+func (c *Client) ChatBadges(ctx context.Context, broadcaster string) (map[string]ChatBadge, error) {
+	app, err := c.AppToken(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]ChatBadge{}
+	for _, u := range []string{c.APIBase + "/chat/badges/global", c.APIBase + "/chat/badges?broadcaster_id=" + url.QueryEscape(broadcaster)} {
+		var r struct {
+			Data []struct {
+				SetID    string `json:"set_id"`
+				Versions []struct {
+					ID string `json:"id"`
+					ChatBadge
+				} `json:"versions"`
+			}
+		}
+		if err := c.doJSON(ctx, http.MethodGet, u, app, nil, &r); err != nil {
+			if broadcaster == "" {
+				return nil, err
+			}
+			continue
+		}
+		for _, set := range r.Data {
+			for _, v := range set.Versions {
+				out[set.SetID+"/"+v.ID] = v.ChatBadge
+			}
+		}
+	}
+	return out, nil
+}

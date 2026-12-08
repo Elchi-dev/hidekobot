@@ -257,6 +257,20 @@ func (s *Server) apiAuth(w http.ResponseWriter, r *http.Request) (*store.User, b
 	return u, true
 }
 
+// apiPanel is apiAuth with the role and session.
+func (s *Server) apiPanel(w http.ResponseWriter, r *http.Request) (*store.User, string, string, bool) {
+	u, role, sess := s.current(r)
+	if u == nil {
+		writeJSON(w, 401, map[string]string{"problem": "Bitte neu anmelden."})
+		return nil, "", "", false
+	}
+	if r.Method != http.MethodGet && (!s.sameOrigin(r) || r.Header.Get("X-CSRF") != csrfFor(sess)) {
+		writeJSON(w, 403, map[string]string{"problem": "Kein Zugriff."})
+		return nil, "", "", false
+	}
+	return u, role, sess, true
+}
+
 func (s *Server) apiPanelCommands(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.apiAuth(w, r); !ok {
 		return

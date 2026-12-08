@@ -41,6 +41,21 @@ func fakeTwitch(t *testing.T) *httptest.Server {
 		json.NewEncoder(w).Encode(map[string]any{"access_token": "tok-" + code, "refresh_token": "ref-" + code, "expires_in": 3600, "scope": twitch.BotScopes})
 	})
 	mux.HandleFunc("GET /helix/users", func(w http.ResponseWriter, r *http.Request) {
+		if logins := r.URL.Query()["login"]; len(logins) > 0 {
+			out := []twitch.User{}
+			for _, l := range logins {
+				for _, u := range users {
+					if u.Login == l {
+						out = append(out, u)
+					}
+				}
+				if l == "lotte9372" {
+					out = append(out, twitch.User{ID: "900", Login: "lotte9372", Display: "Lotte9372"})
+				}
+			}
+			json.NewEncoder(w).Encode(map[string]any{"data": out})
+			return
+		}
 		who := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer tok-")
 		u, ok := users[who]
 		if !ok {
@@ -504,5 +519,126 @@ func TestProfilePage(t *testing.T) {
 		if res, _ := http.Get(e.srv.URL + path); res.StatusCode != 404 {
 			t.Errorf("%s: %d", path, res.StatusCode)
 		}
+	}
+}
+
+// owner signs in as Elchi and returns a JSON caller for the panel API.
+func (e *env) owner(who string) func(path string, body any) (int, map[string]any) {
+	c := e.client()
+	e.signIn(c, "/auth/login", who)
+	u, _ := url.Parse(e.srv.URL)
+	var sess string
+	for _, ck := range c.Jar.Cookies(u) {
+		if ck.Name == e.app.sessName() {
+			sess = ck.Value
+		}
+	}
+	return func(path string, body any) (int, map[string]any) {
+		b, _ := json.Marshal(body)
+		req, _ := http.NewRequest("POST", e.srv.URL+path, bytes.NewReader(b))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", e.srv.URL)
+		req.Header.Set("X-CSRF", csrfFor(sess))
+		res, err := c.Do(req)
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		var out map[string]any
+		json.NewDecoder(res.Body).Decode(&out)
+		res.Body.Close()
+		return res.StatusCode, out
+	}
+}
+
+func TestEconomySettingsAndImport(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	se := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/channels/kazumihideko":
+			w.Write([]byte(`{"_id":"abc"}`))
+		case r.URL.Path == "/points/abc/watchtime" && r.URL.Query().Get("offset") == "0":
+			w.Write([]byte(`{"_total":4,"users":[{"minutes":16940,"username":"nightbot"},{"minutes":10480,"username":"lotte9372"},{"minutes":600,"username":"umbenannt_"},{"minutes":0,"username":"leer"}]}`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer se.Close()
+	e.app.seBase = se.URL
+	call := e.owner("elchi")
+	if code, out := call("/panel/api/economy", map[string]any{"econ_watch": 3, "currency": "Fuchstaler", "txt_first": "Hallo {user}", "econ_say_hype": false}); code != 200 {
+		t.Fatalf("save: %d %v", code, out)
+	}
+	if e.st.Setting(ctx, "econ_watch", "") != "3" || e.st.Setting(ctx, "currency", "") != "Fuchstaler" || e.st.Setting(ctx, "econ_say_hype", "") != "0" {
+		t.Fatal("settings not stored")
+	}
+	if code, out := call("/panel/api/economy", map[string]any{"econ_hype": 50}); code != 400 || out["field"] != "econ_hype" {
+		t.Fatalf("out of range: %d %v", code, out)
+	}
+	code, out := call("/panel/api/economy/import", map[string]any{"channel": "@KazumiHideko"})
+	if code != 200 || out["imported"] != float64(1) || out["bots"] != float64(1) || fmt.Sprint(out["missing"]) != "[umbenannt_]" {
+		t.Fatalf("import: %d %v", code, out)
+	}
+	v, _ := e.st.ViewerByLogin(ctx, "lotte9372")
+	if v.ImportedMin != 10480 {
+		t.Fatalf("imported: %+v", v)
+	}
+	if res, _ := http.Get(e.srv.URL + "/p/@lotte9372"); !strings.Contains(body(res), "Schon vor HidekoBot") {
+		t.Fatal("profile does not show the import")
+	}
+	// mods may look but not change
+	mod := e.owner("mod")
+	if code, _ := mod("/panel/api/economy", map[string]any{"econ_watch": 9}); code == 200 {
+		t.Fatalf("mod saved economy: %d", code)
+	}
+}
+
+func TestUserAdmin(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.st.Book(ctx, store.Entry{Who: store.Who{ID: "7", Login: "mia", Display: "Mia"}, Amount: 100, Reason: "test"})
+	call := e.owner("elchi")
+	if code, out := call("/panel/api/nutzer/7", map[string]any{"role": "ignore", "hidden": true}); code != 200 || out["role"] != "ignore" || out["hidden"] != true {
+		t.Fatalf("save: %d %v", code, out)
+	}
+	if code, _ := call("/panel/api/nutzer/7", map[string]any{"role": "admin"}); code != 400 {
+		t.Fatal("unknown role")
+	}
+	for _, c := range []struct {
+		mode string
+		n    int64
+		want float64
+	}{{"add", 50, 150}, {"take", 500, 0}, {"set", 42, 42}} {
+		if code, out := call("/panel/api/nutzer/7/tokens", map[string]any{"mode": c.mode, "amount": c.n, "reason": "Test"}); code != 200 || out["tokens"] != c.want {
+			t.Fatalf("%s %d: %d %v", c.mode, c.n, code, out)
+		}
+	}
+	h, _ := e.st.History(ctx, "7", 1)
+	if !strings.HasPrefix(h[0].Note, "Test (") {
+		t.Fatalf("note: %q", h[0].Note)
+	}
+	if code, _ := call("/panel/api/nutzer/7/abzeichen", map[string]any{"badge": "developer", "on": true}); code != 400 {
+		t.Fatal("the developer badge was given away")
+	}
+	if code, _ := call("/panel/api/nutzer/7/abzeichen", map[string]any{"badge": "h10", "on": true}); code != 200 {
+		t.Fatal("badge")
+	}
+	if res, _ := http.Get(e.srv.URL + "/p/@mia"); res.StatusCode != 404 {
+		t.Fatal("hidden profile is public")
+	}
+	// the pages render whole
+	c := e.client()
+	e.signIn(c, "/auth/login", "elchi")
+	for _, p := range []string{"/panel/nutzer", "/panel/nutzer/7", "/panel/economy", "/panel/nutzer?q=mi&sort=tokens"} {
+		res, _ := c.Get(e.srv.URL + p)
+		if b := body(res); res.StatusCode != 200 || !strings.Contains(b, "</html>") {
+			t.Fatalf("%s: %d", p, res.StatusCode)
+		}
+	}
+	res, _ := c.Get(e.srv.URL + "/panel/api/nutzer?q=mia")
+	var list struct{ Total int }
+	json.NewDecoder(res.Body).Decode(&list)
+	if list.Total != 1 {
+		t.Fatalf("search: %+v", list)
 	}
 }

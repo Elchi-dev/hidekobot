@@ -36,6 +36,13 @@ var knownBots = map[string]bool{
 	"lurxx": true, "creatisbot": true, "frostytoolsdotcom": true, "streamstickers": true,
 }
 
+// EconDefault and TextDefault are the values the bot uses when the panel set none.
+func EconDefault(key string) int64  { return econDefaults[key] }
+func TextDefault(key string) string { return textDefaults[key] }
+
+// KnownBot reports whether a login is one of the bots that sit in many chats.
+func KnownBot(login string) bool { return knownBots[strings.ToLower(login)] }
+
 // Defaults; each can be changed in the settings table under the same key.
 var econDefaults = map[string]int64{
 	"econ_watch":       2,   // per 5 minutes in the chat list
@@ -53,7 +60,30 @@ var econDefaults = map[string]int64{
 	"econ_hype":        2,   // multiplier on watching and chatting during a Hype Train
 	"econ_give_min":    10,
 	"econ_give_day":    1000,
+	"econ_active_min":  10, // how long after a message someone counts as active
 }
+
+// Texts the bot says on its own, with their defaults; each can be changed under its key.
+// {user}, {currency}, {mult}, {level}, {amount} are filled in.
+var textDefaults = map[string]string{
+	"txt_first":    "{user} ist heute als Erstes im Chat! +{amount} {currency}",
+	"txt_hype":     "Hype Train! Solange er fährt, gibt es {mult}-fach {currency} fürs Zuschauen und Chatten.",
+	"txt_hype_end": "Der Hype Train ist durch, Level {level}! Danke euch allen.",
+}
+
+func (b *Bot) text(ctx context.Context, key string, vars map[string]string) string {
+	t := b.st.Setting(ctx, key, "")
+	if strings.TrimSpace(t) == "" {
+		t = textDefaults[key]
+	}
+	for k, v := range vars {
+		t = strings.ReplaceAll(t, "{"+k+"}", v)
+	}
+	return strings.ReplaceAll(t, "{currency}", b.st.Setting(ctx, "currency", "Tokens"))
+}
+
+// on reads a switch from the settings; switches are on unless set to "0".
+func (b *Bot) on(ctx context.Context, key string) bool { return b.st.Setting(ctx, key, "1") != "0" }
 
 func (b *Bot) rate(ctx context.Context, key string) int64 {
 	def := econDefaults[key]
@@ -173,18 +203,22 @@ func (b *Bot) payWatchers(ctx context.Context) error {
 		mult = max(1, b.rate(ctx, "econ_hype"))
 	}
 	note := streamNote(ls, now)
+	checks := 0
 	for _, w := range who {
 		v, err := b.st.ViewerByID(ctx, w.ID)
 		if err != nil || v.Excluded {
 			continue
 		}
 		amount := watch
-		if now.Unix()-v.LastChat <= 600 {
+		if now.Unix()-v.LastChat <= b.rate(ctx, "econ_active_min")*60 {
 			amount += active
 		}
 		b.st.Book(ctx, store.Entry{Who: w, Amount: amount * mult, Reason: "stream", Ref: "stream:" + ls.ID + ":" + w.ID, Note: note, Add: true})
 		b.streak(ctx, ls, w)
-		b.hourBadges(ctx, v)
+		b.st.EarnedBadges(ctx, w.ID)
+		if checks < 50 && b.followCheck(ctx, st, v) {
+			checks++
+		}
 	}
 	b.tokensChanged()
 	b.log.Info("watch tokens", "stream", ls.ID, "viewers", len(who))
@@ -211,18 +245,6 @@ func (b *Bot) streak(ctx context.Context, ls liveState, w store.Who) {
 	}
 }
 
-func (b *Bot) hourBadges(ctx context.Context, v store.Viewer) {
-	h := v.Minutes() / 60
-	for _, t := range []struct {
-		h  int64
-		id string
-	}{{10, "h10"}, {50, "h50"}, {100, "h100"}, {250, "h250"}} {
-		if h >= t.h {
-			b.st.Grant(ctx, v.ID, t.id, "")
-		}
-	}
-}
-
 func roles(m ChatMessage) string {
 	var r []string
 	for _, b := range m.Badges {
@@ -234,25 +256,27 @@ func roles(m ChatMessage) string {
 	return strings.Join(r, ",")
 }
 
-// econChat books what a chat message earns. It runs before commands, for every message.
-func (b *Bot) econChat(ctx context.Context, st Status, m ChatMessage) {
+// econChat books what a chat message earns. It runs before commands, for every message,
+// and returns what the store knows about the writer (the panel's role for them, say).
+func (b *Bot) econChat(ctx context.Context, st Status, m ChatMessage) store.Viewer {
 	if knownBots[m.ChatterLogin] {
-		return
+		return store.Viewer{}
 	}
 	w := store.Who{ID: m.ChatterID, Login: m.ChatterLogin, Display: m.ChatterName}
-	before, err := b.st.Chatted(ctx, w, roles(m), b.now())
+	badges, _ := json.Marshal(m.Badges)
+	before, err := b.st.Chatted(ctx, w, store.Chat{Roles: roles(m), Color: m.Color, Badges: string(badges)}, b.now())
 	if err != nil {
 		b.log.Warn("chatted", "err", err)
-		return
+		return before
 	}
 	b.roleBadges(ctx, m, before)
 	if m.ChatterID == st.ChannelID && !st.TestMode && !before.Excluded {
 		b.st.Exclude(ctx, w, true) // the broadcaster does not compete with her own chat
-		return
+		return before
 	}
 	ls, ok := b.earning()
 	if !ok || before.Excluded {
-		return
+		return before
 	}
 	defer b.tokensChanged()
 	if fresh, _, _ := b.st.Book(ctx, store.Entry{Who: w, Amount: b.rate(ctx, "econ_hello"), Reason: "hello", Ref: "hello:" + ls.ID + ":" + w.ID, Note: "Erste Nachricht im Stream"}); fresh {
@@ -261,18 +285,46 @@ func (b *Bot) econChat(ctx context.Context, st Status, m ChatMessage) {
 			bonus := b.rate(ctx, "econ_first")
 			b.st.Book(ctx, store.Entry{Who: w, Amount: bonus, Reason: "first", Ref: "first:" + ls.ID, Note: "Als Erstes im Chat"})
 			b.st.Grant(ctx, w.ID, "first", "")
-			cur := b.st.Setting(ctx, "currency", "Tokens")
-			b.say(ctx, st, fmt.Sprintf("%s ist heute als Erstes im Chat! +%d %s", m.ChatterName, bonus, cur), m.MessageID)
+			if b.on(ctx, "econ_say_first") {
+				b.say(ctx, st, b.text(ctx, "txt_first", map[string]string{"user": m.ChatterName, "amount": thousands(bonus)}), m.MessageID)
+			}
 		}
+		b.followCheck(ctx, st, before)
 	}
+	return before
+}
+
+// followCheck pays the follow bonus to someone who followed before HidekoBot was there,
+// so long-time followers are not worse off than new ones. Twitch is asked at most once a
+// day per viewer who does not follow (yet).
+func (b *Bot) followCheck(ctx context.Context, st Status, v store.Viewer) bool {
+	if v.ID == "" || v.FollowedAt > 0 || b.now().Unix()-v.FollowCheck < 86400 || v.ID == st.ChannelID {
+		return false
+	}
+	access, _, err := b.access(ctx, "bot")
+	if err != nil {
+		return false
+	}
+	at, err := b.tw.FollowedAt(ctx, access, st.ChannelID, v.ID)
+	if err != nil {
+		return false
+	}
+	b.st.Followed(ctx, v.ID, at, b.now())
+	if !at.IsZero() {
+		b.st.Book(ctx, store.Entry{Who: store.Who{ID: v.ID, Login: v.Login, Display: v.Display}, Amount: b.rate(ctx, "econ_follow"), Reason: "follow",
+			Ref: "follow:" + v.ID, Note: "Folgt seit " + at.In(berlin).Format("02.01.2006")})
+	}
+	return true
 }
 
 // roleBadges keeps the role badges in step with what Twitch shows on the message.
 func (b *Bot) roleBadges(ctx context.Context, m ChatMessage, before store.Viewer) {
+	// mod and VIP follow what the bot treats someone as, so a role set in the panel shows
+	r := m.rank(before.Role)
 	have := map[string]bool{
-		"broadcaster": m.has("broadcaster"),
-		"mod":         m.has("moderator"),
-		"vip":         m.has("vip"),
+		"broadcaster": r == 4,
+		"mod":         r == 3,
+		"vip":         r == 2,
 		"sub":         m.has("subscriber", "founder"),
 	}
 	for id, on := range have {
@@ -339,9 +391,16 @@ func (b *Bot) econEvent(ctx context.Context, typ, id string, raw json.RawMessage
 			b.addLine(Line{At: b.now(), User: "Twitch", Text: "Stream ist offline"})
 		}
 	case "channel.follow":
-		var e eventUser
+		var e struct {
+			eventUser
+			At time.Time `json:"followed_at"`
+		}
 		if json.Unmarshal(raw, &e) == nil && e.ID != "" && !knownBots[e.Login] {
-			b.st.Book(ctx, store.Entry{Who: e.who(), Amount: b.rate(ctx, "econ_follow"), Reason: "follow", Ref: "follow:" + e.ID, Note: "Folgt jetzt"})
+			if e.At.IsZero() {
+				e.At = b.now()
+			}
+			b.st.Book(ctx, store.Entry{Who: e.who(), Amount: b.rate(ctx, "econ_follow"), Reason: "follow", Ref: "follow:" + e.ID, Note: "Gefolgt"})
+			b.st.Followed(ctx, e.ID, e.At, b.now())
 		}
 	case "channel.cheer":
 		var e struct {
@@ -375,12 +434,48 @@ func (b *Bot) econEvent(ctx context.Context, typ, id string, raw json.RawMessage
 	case "channel.hype_train.begin", "channel.hype_train.end":
 		on := typ == "channel.hype_train.begin"
 		b.mu.Lock()
+		was := b.hype
 		b.hype = on
 		b.mu.Unlock()
-		if on {
-			b.addLine(Line{At: b.now(), User: "Twitch", Text: "Hype Train!", Note: fmt.Sprintf("Zuschauen und Chatten zählen %d-fach", b.rate(ctx, "econ_hype"))})
+		var e struct {
+			Level int `json:"level"`
+		}
+		json.Unmarshal(raw, &e)
+		mult := b.rate(ctx, "econ_hype")
+		st := b.Status()
+		switch {
+		case on && !was:
+			b.addLine(Line{At: b.now(), User: "Twitch", Text: "Hype Train!", Note: fmt.Sprintf("Zuschauen und Chatten zählen %d-fach", mult)})
+			if b.on(ctx, "econ_say_hype") && mult > 1 {
+				b.announce(ctx, st, b.text(ctx, "txt_hype", map[string]string{"mult": strconv.FormatInt(mult, 10)}))
+			}
+		case !on && was:
+			if b.on(ctx, "econ_say_hype") && mult > 1 {
+				b.announce(ctx, st, b.text(ctx, "txt_hype_end", map[string]string{"level": strconv.Itoa(max(1, e.Level)), "mult": strconv.FormatInt(mult, 10)}))
+			}
 		}
 	}
+}
+
+// announce sends a highlighted chat announcement; if Twitch refuses it (the bot is no
+// mod, say), it says the same as a normal message.
+func (b *Bot) announce(ctx context.Context, st Status, text string) {
+	if st.ChannelID == "" {
+		return
+	}
+	if !b.budget() {
+		b.addLine(Line{At: b.now(), User: "HidekoBot", Text: text, Bot: true, Note: "Nicht gesendet: zu viele Bot-Nachrichten in kurzer Zeit"})
+		return
+	}
+	if err := b.tw.Announce(ctx, st.ChannelID, st.BotID, text, "purple"); err != nil {
+		b.log.Warn("announce", "err", err)
+		b.mu.Lock()
+		b.sent = b.sent[:max(0, len(b.sent)-1)] // say counts it again
+		b.mu.Unlock()
+		b.say(ctx, st, text, "")
+		return
+	}
+	b.addLine(Line{At: b.now(), User: "HidekoBot", Text: text, Bot: true, Note: "Als Ankündigung"})
 }
 
 func tierName(t string) string {

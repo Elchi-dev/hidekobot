@@ -14,6 +14,7 @@
   --fs-title: clamp(40px, 7vw, 84px);
   --fs-hero: clamp(54px, 10vw, 150px);
   --fs-rank: clamp(46px, 6vw, 78px);
+  --fs-name: clamp(32px, 4.4vw, 52px);
   --lh: 1.6; --lh-tight: 1.15;
 
   /* space */

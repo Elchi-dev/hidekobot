@@ -108,10 +108,13 @@ func (c *Client) AppToken(ctx context.Context) (string, error) {
 }
 
 type User struct {
-	ID      string `json:"id"`
-	Login   string `json:"login"`
-	Display string `json:"display_name"`
-	Avatar  string `json:"profile_image_url"`
+	ID          string    `json:"id"`
+	Login       string    `json:"login"`
+	Display     string    `json:"display_name"`
+	Avatar      string    `json:"profile_image_url"`
+	Created     time.Time `json:"created_at"`
+	Description string    `json:"description"`
+	Type        string    `json:"broadcaster_type"`
 }
 
 // Me returns the user a user access token belongs to.

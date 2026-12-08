@@ -30,6 +30,8 @@ type fake struct {
 	shoutouts []string // to_broadcaster_id
 	clips     int
 	chatters  []map[string]string
+	followers map[string]string // user id -> followed_at
+	announced []string
 }
 
 func (f *fake) server(t *testing.T) *httptest.Server {
@@ -88,6 +90,23 @@ func (f *fake) server(t *testing.T) *httptest.Server {
 			data = append(data, map[string]string{"id": id, "login": l, "display_name": strings.ToUpper(l[:1]) + l[1:]})
 		}
 		json.NewEncoder(w).Encode(map[string]any{"data": data})
+	})
+	m.HandleFunc("GET /helix/channels/followers", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		data := []map[string]string{}
+		if at, ok := f.followers[r.URL.Query().Get("user_id")]; ok {
+			data = append(data, map[string]string{"followed_at": at})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"data": data})
+	})
+	m.HandleFunc("POST /helix/chat/announcements", func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ Message string }
+		json.NewDecoder(r.Body).Decode(&b)
+		f.mu.Lock()
+		f.announced = append(f.announced, b.Message)
+		f.mu.Unlock()
+		w.WriteHeader(204)
 	})
 	m.HandleFunc("GET /helix/chat/chatters", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("moderator_id") != "300" {
