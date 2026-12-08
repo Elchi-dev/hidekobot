@@ -37,6 +37,7 @@ body:has(#sky) { background: var(--world-fallback) fixed }
 .actions { display: flex; align-items: center; gap: var(--s-2) }
 .corner { position: fixed; top: var(--s-5); right: var(--s-5); z-index: var(--z-corner); opacity: calc(1 - var(--p) * 2.2); pointer-events: auto }
 .corner[inert] { visibility: hidden }
+.corner { --primary: var(--cream); --primary-ink: var(--on-accent) }
 @media (max-width: 820px) { .bar .wm { display: none } .nav a { padding: var(--s-2) } .nav a::after { left: var(--s-2); right: var(--s-2) } .bar .btn.stream { display: none } }
 @media (max-width: 420px) { .corner .btn.stream { display: none } }
 
