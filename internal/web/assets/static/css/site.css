@@ -10,6 +10,9 @@ p { margin: 0 }
 a { color: inherit }
 button, input, textarea, select { font-family: inherit; font-size: inherit; color: inherit }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: var(--r-m) }
+/* hidden always hides, even where a component sets its own display (an empty state with
+   display: grid once stayed on screen under a full leaderboard). :not(#_) lifts it above any class. */
+[hidden]:not(#_) { display: none }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 
 /* ---------- the world ---------- */

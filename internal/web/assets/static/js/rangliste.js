@@ -39,6 +39,13 @@ const roll = (id, node, to) => {
 const podium = list => {
   const top = list.slice(0, 3);
   const prev = [...pod.children].map(c => c.dataset.id);
+  // places nobody has yet stay on the podium, empty, so it never looks broken
+  const free = [1, 2].filter(i => i >= top.length).map(i => {
+    const d = el('div', 'pl free r' + (i + 1));
+    const av = el('div', 'av', '?');
+    d.append(el('div', 'n', String(i + 1)), av, el('span', 'who', 'Noch frei'));
+    return d;
+  });
   pod.replaceChildren(...top.map((r, i) => {
     const d = el('div', 'pl r' + (i + 1) + ' ' + podTones[i]); d.dataset.id = r.id;
     if (i === 0) d.insertAdjacentHTML('beforeend', crown);
@@ -49,7 +56,7 @@ const podium = list => {
     if (prev[i] && prev[i] !== r.id && !RM) d.classList.add('bump');
     roll('p' + r.id, num, r.tokens);
     return d;
-  }));
+  }), ...free);
 };
 const render = (list, gains = {}) => {
   empty.hidden = list.length > 0;
