@@ -87,10 +87,10 @@ func (s *Server) verbinden(w http.ResponseWriter, r *http.Request) {
 type panelView struct {
 	Section  string
 	Currency string
-	Owner   bool
-	Flash   string
-	Problem string
-	Body    any
+	Owner    bool
+	Flash    string
+	Problem  string
+	Body     any
 }
 
 // inPanel returns the signed-in user, or shows the sign-in page and returns false.
