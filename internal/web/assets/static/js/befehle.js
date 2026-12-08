@@ -4,10 +4,10 @@ const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const list = document.getElementById('list'), wrap = list && list.parentElement, cursor = wrap && wrap.querySelector('.cursor');
 const log = document.getElementById('log'), typing = document.getElementById('typing');
 if (!list || !log) return;
-const rows = [...list.querySelectorAll('.row')];
+const rows = [...list.querySelectorAll('.cmd-row')];
 if (!rows.length) return;
-const viewers = [['nachtfalter_', '#ff9f45'], ['Kekskruemel', '#46c4ff'], ['mirai_moon', '#ff7eb6'], ['Tofu_Toni', '#a48bff'], ['laternenlicht', '#45e0a8'], ['koffein_kitsune', '#ffd84d']];
-const botSVG = '<span class="badge" title="Chat-Bot"><svg viewBox="0 0 12 12" fill="#fff" aria-hidden="true"><rect x="2" y="3" width="8" height="7" rx="2"/><rect x="5.4" y="1" width="1.2" height="2"/><circle cx="4.6" cy="6.4" r=".9" fill="#5c6cff"/><circle cx="7.4" cy="6.4" r=".9" fill="#5c6cff"/></svg></span>';
+const viewers = [['nachtfalter_', 'c-orange'], ['Kekskruemel', 'c-sky'], ['mirai_moon', 'c-sakura'], ['Tofu_Toni', 'c-violet'], ['laternenlicht', 'c-mint'], ['koffein_kitsune', 'c-lemon']];
+const badgeTpl = document.getElementById('tpl-botbadge');
 let active = null, seq = 0, vi = 0, auto = 0, userTouched = false;
 
 const place = row => {
@@ -16,13 +16,13 @@ const place = row => {
   const a = row.getBoundingClientRect(), b = wrap.getBoundingClientRect();
   cursor.style.transform = `translateY(${a.top - b.top}px)`;
   cursor.style.height = a.height + 'px';
-  cursor.style.setProperty('--k', getComputedStyle(row).getPropertyValue('--k'));
+  cursor.style.setProperty('--c', getComputedStyle(row).getPropertyValue('--c'));
   cursor.classList.add('on');
 };
-const line = (cls, name, color, text, k) => {
+const line = (cls, name, tone, text) => {
   const d = document.createElement('div'); d.className = 'msg ' + cls;
-  if (cls === 'bot') { d.innerHTML = botSVG; d.style.setProperty('--k', k) }
-  const b = document.createElement('b'); b.textContent = name; b.style.color = color;
+  if (cls === 'bot' && badgeTpl) d.append(badgeTpl.content.cloneNode(true));
+  const b = document.createElement('b'); b.textContent = name; b.className = tone;
   d.append(b, ': ' + text);
   log.append(d); while (log.children.length > 7) log.firstElementChild.remove();
 };
@@ -31,12 +31,12 @@ const names = viewers.map(v => v[0]);
 // the example's first name is the person who typed the command: swap it for the one typing now
 const answer = (ex, who) => ex.replace(/^(@?)([A-Za-z0-9_]+)/, (m, at, name) => (at || names.includes(name)) ? at + who : m);
 const play = row => {
-  const my = ++seq, [who, col] = viewers[vi++ % viewers.length], name = row.dataset.name, cmd = '!' + name + (args[name] ? ' ' + args[name] : ''), k = getComputedStyle(row).getPropertyValue('--k');
+  const my = ++seq, [who, tone] = viewers[vi++ % viewers.length], name = row.dataset.name, cmd = '!' + name + (args[name] ? ' ' + args[name] : '');
   const send = () => {
     if (my !== seq) return;
     typing.textContent = '';
-    line('', who, col, cmd);
-    setTimeout(() => { if (my === seq) line('bot', 'HidekoBot', '#ff7eb6', (row.dataset.kind === 'mods' ? (row.dataset.ex || '') : answer(row.dataset.ex || '', who)), k) }, RM ? 0 : 650);
+    line('', who, tone, cmd);
+    setTimeout(() => { if (my === seq) line('bot', 'HidekoBot', 'c-sakura', (row.dataset.kind === 'mods' ? (row.dataset.ex || '') : answer(row.dataset.ex || '', who))) }, RM ? 0 : 650);
   };
   if (RM) { send(); return }
   typing.textContent = '';

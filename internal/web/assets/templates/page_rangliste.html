@@ -3,20 +3,21 @@
 {{template "world" .}}
 {{template "bar" .}}
 <main class="page">
-  <header class="head"><h1>Rangliste</h1><p>{{.Data.Currency}} gibt es fürs Zuschauen und Chatten in Kazus Stream. Die Liste bewegt sich live mit.</p></header>
+  <header class="head"><h1>Rangliste</h1><p>{{.Data.Currency}} sammelst du beim Zuschauen und Chatten in Kazus Stream. Die Liste aktualisiert sich live.</p></header>
   <div class="board" id="board" data-currency="{{.Data.Currency}}" data-in>
     <div class="pod" id="pod"></div>
-    <ol class="rows" id="rows"></ol>
+    <ol class="ranks" id="rows"></ol>
     <div class="empty card" id="empty" hidden>
-      <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="46" fill="none" stroke="currentColor" stroke-opacity=".18" stroke-width="2" stroke-dasharray="4 8"/><path d="M60 26l9 19 21 3-15 15 4 21-19-10-19 10 4-21-15-15 21-3z" fill="var(--lemon)"/></svg>
-      <h2>Noch ist alles offen</h2>
-      <p>Sobald HidekoBot in Kazus Chat sitzt, landen hier alle, die mitschauen und mitschreiben. Wer zuerst kommt, steht zuerst oben.</p>
+      <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring" cx="60" cy="60" r="46"/><path class="star" d="M60 26l9 19 21 3-15 15 4 21-19-10-19 10 4-21-15-15 21-3z"/></svg>
+      <h2>Noch keine Einträge</h2>
+      <p>Sobald HidekoBot in Kazus Chat aktiv ist, erscheint hier, wer die meisten {{.Data.Currency}} hat.</p>
     </div>
     <noscript><ol class="plain">{{range .Data.Ranks}}<li>{{.Pos}}. {{.Display}}: {{num .Tokens}}</li>{{end}}</ol></noscript>
   </div>
-  <p class="note" id="note" hidden>Beispieldaten, damit man sieht, wie es aussieht.</p>
+  <p class="note" id="note" hidden>Beispieldaten</p>
 </main>
 <script type="application/json" id="ranks">{{json .Data.Ranks}}</script>
 {{template "footer" .}}
 {{end}}
-{{define "js"}}{{template "worldjs" .}}<script src="/static/js/rangliste.js?v={{.Version}}" defer></script>{{end}}
+{{define "scene"}}{{template "worldjs" .}}{{end}}
+{{define "js"}}<script src="/static/js/rangliste.js?v={{.Version}}" defer></script>{{end}}

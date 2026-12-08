@@ -1,11 +1,10 @@
-{{define "css"}}<link rel="stylesheet" href="/static/css/start.css?v={{.Version}}">{{end}}
 {{define "body"}}
 {{template "world" .}}
 {{template "bar" .}}
-<main class="page lost">
-  <header class="head"><h1>{{if .Data}}Hoppla{{else}}Hier ist nichts{{end}}</h1>
-  <p>{{if .Data}}Da ist gerade etwas schiefgegangen. Versuch es gleich noch einmal.{{else}}Diese Seite gibt es nicht. Der Fuchs hat überall gesucht.{{end}}</p></header>
-  <a class="btn solid kira c-orange" href="/">Zur Startseite</a>
+<main class="page">
+  <header class="head"><h1>{{if .Data}}Fehler{{else}}Nicht gefunden{{end}}</h1>
+  <p>{{if .Data}}Da ist etwas schiefgelaufen. Versuch es gleich nochmal.{{else}}Diese Seite gibt es nicht.{{end}}</p></header>
+  <a class="btn primary c-orange" href="/">Zur Startseite</a>
 </main>
 {{end}}
-{{define "js"}}{{template "worldjs" .}}{{end}}
+{{define "scene"}}{{template "worldjs" .}}{{end}}

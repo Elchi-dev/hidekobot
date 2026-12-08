@@ -5,7 +5,7 @@ const board = document.getElementById('board'), pod = document.getElementById('p
 const empty = document.getElementById('empty'), note = document.getElementById('note');
 if (!board) return;
 const currency = board.dataset.currency || 'Tokens';
-const pal = ['var(--orange)', 'var(--mint)', 'var(--violet)', 'var(--coral)', 'var(--sakura)', 'var(--sky)', 'var(--lemon)'];
+const tones = ['c-orange', 'c-mint', 'c-violet', 'c-coral', 'c-sakura', 'c-sky', 'c-lemon'], podTones = ['c-lemon', 'c-sky', 'c-sakura'];
 const fmt = n => n.toLocaleString('de-DE');
 const H = 68;
 let ranks = [];
@@ -16,7 +16,7 @@ if (demo) {
     .map(([name, tokens], i) => ({ id: 'demo' + i, name, tokens }));
   note.hidden = false;
 }
-const crown = '<svg class="crown" viewBox="0 0 54 34" aria-hidden="true"><path d="M4 30 7 7l11 11 9-16 9 16 11-11 3 23z" fill="#ffd84d"/><path d="M4 30h46v3H4z" fill="#e8a91c"/><circle cx="27" cy="3" r="3" fill="#ff7eb6"/><circle cx="7" cy="7" r="2.6" fill="#46c4ff"/><circle cx="47" cy="7" r="2.6" fill="#45e0a8"/></svg>';
+const crown = '<svg class="crown" viewBox="0 0 54 34" aria-hidden="true"><path class="c1" d="M4 30 7 7l11 11 9-16 9 16 11-11 3 23z"/><path class="c2" d="M4 30h46v3H4z"/><circle class="c3" cx="27" cy="3" r="3"/><circle class="c4" cx="7" cy="7" r="2.6"/><circle class="c5" cx="47" cy="7" r="2.6"/></svg>';
 const rowFor = new Map(), shown = new Map();
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e };
 
@@ -31,7 +31,7 @@ const podium = list => {
   const top = list.slice(0, 3);
   const prev = [...pod.children].map(c => c.dataset.id);
   pod.replaceChildren(...top.map((r, i) => {
-    const d = el('div', 'pl r' + (i + 1)); d.dataset.id = r.id;
+    const d = el('div', 'pl r' + (i + 1) + ' ' + podTones[i]); d.dataset.id = r.id;
     if (i === 0) d.insertAdjacentHTML('beforeend', crown);
     d.append(el('div', 'n', String(i + 1)), el('div', 'av', (r.name[0] || '?').toUpperCase()), el('div', 'who', r.name));
     const tk = el('div', 'tk'); const num = el('span', '', fmt(r.tokens)); tk.append(num, el('small', '', currency)); d.append(tk);
@@ -44,23 +44,22 @@ const render = (list, gains = {}) => {
   empty.hidden = list.length > 0;
   pod.hidden = rowsEl.hidden = list.length === 0;
   podium(list);
-  const rest = list.slice(3), max = list[0] ? list[0].tokens : 1, keep = new Set();
+  const rest = list.slice(3), keep = new Set();
   rest.forEach((r, i) => {
     keep.add(r.id);
     let row = rowFor.get(r.id);
     if (!row) {
-      row = el('li', 'row'); row.append(el('span', 'fill'), el('span', 'rk'), el('span', 'av'), el('span', 'nm'));
+      row = el('li', 'rank new'); row.append(el('span', 'rk'), el('span', 'av'), el('span', 'nm'));
       const v = el('span', 'v'); v.append(el('span', 'num'), el('small', '', currency)); row.append(v);
-      row.style.transform = `translateY(${(i + 1) * H}px)`; row.style.opacity = '0';
+      row.style.transform = `translateY(${(i + 1) * H}px)`;
       rowsEl.append(row); rowFor.set(r.id, row);
-      requestAnimationFrame(() => { row.style.opacity = ''; row.style.transition = 'transform .8s var(--spring), opacity .5s' });
+      requestAnimationFrame(() => row.classList.remove('new'));
     }
-    row.style.setProperty('--c', pal[i % pal.length]);
+    tones.forEach(t => row.classList.toggle(t, t === tones[i % tones.length]));
     row.querySelector('.rk').textContent = r.pos || i + 4;
     row.querySelector('.av').textContent = (r.name[0] || '?').toUpperCase();
     row.querySelector('.nm').textContent = r.name;
     roll(r.id, row.querySelector('.num'), r.tokens);
-    row.style.setProperty('--w', Math.max(4, r.tokens / max * 100).toFixed(1) + '%');
     requestAnimationFrame(() => { row.style.transform = `translateY(${i * H}px)` });
     if (gains[r.id] > 0) { const p = el('span', 'plus', '+' + fmt(gains[r.id])); row.append(p); setTimeout(() => p.remove(), 1400) }
   });

@@ -9,12 +9,13 @@ const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const root = document.documentElement;
 const clock = () => (Date.now() / 1000) % 20000;
 const state = { night: root.dataset.theme === 'light' ? 0 : 1, cam: +(root.dataset.cam || 0) };
-const world = { state, setTheme: null, dive: null, ready: false };
+let markReady;
+const world = { state, setTheme: null, dive: null, ready: false, whenReady: new Promise(r => { markReady = r }) };
 window.HK = window.HK || {}; window.HK.world = world;
 
 const cv = document.getElementById('sky');
 const gl = cv && cv.getContext('webgl2', { antialias: false, alpha: false });
-if (!gl) { root.classList.add('nogl'); return }
+if (!gl) { root.classList.add('nogl'); markReady(null); return }
 
 const VS = `#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0,1);}`;
@@ -189,10 +190,23 @@ void main(){
  c=mix(c,earth,smoothstep(-.02,-.34,y));
  o=vec4(c,1.);}`;
 
-const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x };
-const prog = fs => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const u = {}; return { p, u: n => u[n] ?? (u[n] = gl.getUniformLocation(p, n)) } };
+// Shaders compile in parallel where the browser can (KHR_parallel_shader_compile), so the page shows at once
+// and the world fades in when it is ready instead of blocking the first paint.
+const par = gl.getExtension('KHR_parallel_shader_compile');
+const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); return x };
+const start = fs => { const p = gl.createProgram(), v = sh(gl.VERTEX_SHADER, VS), f = sh(gl.FRAGMENT_SHADER, fs); gl.attachShader(p, v); gl.attachShader(p, f); gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p); return { p, v, f } };
+const finish = x => {
+  if (!gl.getProgramParameter(x.p, gl.LINK_STATUS)) throw new Error((gl.getShaderInfoLog(x.f) || '') + gl.getProgramInfoLog(x.p));
+  const u = {}; return { p: x.p, u: n => u[n] ?? (u[n] = gl.getUniformLocation(x.p, n)) };
+};
+const t0 = performance.now();
+const pending = [start(PAINT), start(KUWA), start(COMP)];
+const done = () => !par || pending.every(x => gl.getProgramParameter(x.p, par.COMPLETION_STATUS_KHR));
+const wait = () => new Promise(res => { const poll = () => done() ? res() : setTimeout(poll, 16); poll() });
+wait().then(() => {
 let P, K, C;
-try { P = prog(PAINT); K = prog(KUWA); C = prog(COMP) } catch (err) { console.error(err); root.classList.add('nogl'); return }
+try { [P, K, C] = pending.map(finish) } catch (err) { console.error(err); root.classList.add('nogl'); markReady(null); return }
+performance.measure('hk-world-compile', { start: t0, end: performance.now() });
 const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 const tex = (mip) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t };
 const A = { t: tex(), f: gl.createFramebuffer() }, B = { t: tex(), f: gl.createFramebuffer() }, F = tex(true);
@@ -279,8 +293,11 @@ world.rise = (ms = 1300) => { state.cam = 1.4; return tween('cam', 0, ms) };
 world.draw = () => draw();
 world.snapshot = snapshot;
 world.ready = true;
+markReady(world);
 let visible = !document.hidden;
 document.addEventListener('visibilitychange', () => { visible = !document.hidden });
 const loop = now => { if (visible) { draw(null, W, H, moving > 0 || frameN++ % 3 === 0); drawFx(now) } requestAnimationFrame(loop) };
 if (RM) draw(); else requestAnimationFrame(loop);
+requestAnimationFrame(() => { cv.classList.add('ready'); performance.measure('hk-world-ready', { start: t0, end: performance.now() }) });
+});
 })();
