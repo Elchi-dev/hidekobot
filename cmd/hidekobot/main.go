@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Elchi-dev/hidekobot/internal/bot"
 	"log/slog"
 	"net/http"
 	"os"
@@ -97,6 +98,17 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	chat, err := bot.New(st, tw, log, srv.Access, cfg.PublicURL, cfg.SecretKey, srv.NotifyPanel)
+	if err != nil {
+		return err
+	}
+	chat.SetModeratorHook(func(ctx context.Context) {
+		if err := srv.SyncModerators(ctx); err != nil {
+			log.Warn("moderator sync", "err", err)
+		}
+	})
+	srv.SetBot(chat)
+	go chat.Run(ctx)
 	hs := &http.Server{Addr: cfg.Addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	errc := make(chan error, 1)
 	go func() { errc <- hs.ListenAndServe() }()

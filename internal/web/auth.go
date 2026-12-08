@@ -206,6 +206,7 @@ func (s *Server) finishConnect(w http.ResponseWriter, r *http.Request, kind, bac
 		}
 	}
 	go s.RefreshProfiles(context.WithoutCancel(ctx))
+	s.wakeBot()
 	s.panel.Notify()
 	if back == "setup" {
 		http.Redirect(w, r, "/panel/einrichtung", http.StatusFound)
@@ -331,6 +332,7 @@ func (s *Server) disconnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.st.Audit(r.Context(), u.ID, "disconnect", kind)
+	s.wakeBot()
 	s.panel.Notify()
 	http.Redirect(w, r, "/panel/verbindungen", http.StatusSeeOther)
 }

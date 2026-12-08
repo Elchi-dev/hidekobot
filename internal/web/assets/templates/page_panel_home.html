@@ -39,6 +39,25 @@
   </a>
 </div>
 </div>
+
+{{with .Bot}}<div data-live="chat">
+<section class="chat">
+  <header class="chat-h">
+    <div>
+      <h2>Chat</h2>
+      <p>{{if .TestMode}}Testmodus: HidekoBot hört in seinem eigenen Kanal <a href="https://www.twitch.tv/{{.Channel}}" target="_blank" rel="noopener">twitch.tv/{{.Channel}}</a> zu, bis Kazu verbunden ist.{{else if .Channel}}HidekoBot hört in <a href="https://www.twitch.tv/{{.Channel}}" target="_blank" rel="noopener">twitch.tv/{{.Channel}}</a> zu.{{else}}HidekoBot hört noch nirgends zu.{{end}}</p>
+    </div>
+    <span class="badge"><span class="dot {{if .Ready}}ok{{else if eq .SubStatus "pending"}}warn{{else}}off{{end}}"></span>{{if .Ready}}Hört zu{{else if eq .SubStatus "pending"}}Verbindet{{else}}Aus{{end}}</span>
+  </header>
+  {{if .Problem}}<p class="chat-problem">{{.Problem}}</p>{{end}}
+  {{if $.Data.Body.Lines}}<ol class="chat-log">
+    {{range $.Data.Body.Lines}}<li class="cl{{if .Bot}} is-bot{{end}}{{if .Shared}} is-shared{{end}}">
+      <time>{{clock .At}}</time>
+      <span class="cl-m"><b>{{.User}}</b> {{.Text}}{{if .Note}}<small>{{.Note}}</small>{{end}}</span>
+    </li>{{end}}
+  </ol>{{else}}<p class="chat-empty">Noch still hier. Sobald jemand schreibt, siehst du es hier, und warum HidekoBot antwortet oder nicht.</p>{{end}}
+</section>
+</div>{{end}}
 {{end}}
 {{template "shell-end" .}}
 {{end}}

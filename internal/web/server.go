@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Elchi-dev/hidekobot/internal/bot"
 	"github.com/Elchi-dev/hidekobot/internal/config"
 	"github.com/Elchi-dev/hidekobot/internal/secret"
 	"github.com/Elchi-dev/hidekobot/internal/store"
@@ -32,6 +33,14 @@ const (
 	sessionTTL    = 30 * 24 * time.Hour
 )
 
+// berlin is Kazu's time zone, for times shown in the panel.
+var berlin = func() *time.Location {
+	if l, err := time.LoadLocation("Europe/Berlin"); err == nil {
+		return l
+	}
+	return time.FixedZone("CET", 3600)
+}()
+
 type Server struct {
 	cfg   *config.Config
 	st    *store.Store
@@ -41,12 +50,14 @@ type Server struct {
 	tpl   map[string]*template.Template
 	hub   *Hub
 	panel *Hub // wakes open panels when something they show changed
+	chat  *Hub // wakes open panels when the bot saw a chat line
+	bot   *bot.Bot
 	stat  http.Handler
 	now   func() time.Time
 }
 
 func New(cfg *config.Config, st *store.Store, tw *twitch.Client, box *secret.Box, log *slog.Logger) (*Server, error) {
-	s := &Server{cfg: cfg, st: st, tw: tw, box: box, log: log, hub: NewHub(), panel: NewHub(), now: time.Now}
+	s := &Server{cfg: cfg, st: st, tw: tw, box: box, log: log, hub: NewHub(), panel: NewHub(), chat: NewHub(), now: time.Now}
 	if err := s.parseTemplates(); err != nil {
 		return nil, err
 	}
@@ -56,6 +67,21 @@ func New(cfg *config.Config, st *store.Store, tw *twitch.Client, box *secret.Box
 }
 
 func (s *Server) Hub() *Hub { return s.hub }
+
+// SetBot connects the chat bot: it gets the EventSub webhook and is told when accounts change.
+func (s *Server) SetBot(b *bot.Bot) {
+	s.bot = b
+	b.SetLineHook(s.chat.Notify)
+}
+
+// NotifyPanel wakes open panels.
+func (s *Server) NotifyPanel() { s.panel.Notify() }
+
+func (s *Server) wakeBot() {
+	if s.bot != nil {
+		s.bot.Wake()
+	}
+}
 
 // Cookie names carry the __Host- prefix over HTTPS; browsers refuse that prefix on plain HTTP (local dev).
 func (s *Server) sessName() string {
@@ -80,6 +106,7 @@ func (s *Server) parseTemplates() error {
 			return template.JS(b)
 		},
 		"lower": strings.ToLower,
+		"clock": func(t time.Time) string { return t.In(berlin).Format("15:04") },
 		"initial": func(s string) string {
 			for _, r := range s {
 				return strings.ToUpper(string(r))
@@ -133,6 +160,13 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/v1/leaderboard/stream", s.apiLeaderboardStream)
 	m.HandleFunc("GET /api/v1/commands", s.apiCommands)
 	m.HandleFunc("GET /healthz", s.health)
+	m.HandleFunc("POST /eventsub", func(w http.ResponseWriter, r *http.Request) {
+		if s.bot == nil {
+			http.Error(w, "not ready", 503)
+			return
+		}
+		s.bot.ServeHTTP(w, r)
+	})
 	m.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = "/static/img/logo-64.png"
 		s.cached(s.stat).ServeHTTP(w, r)

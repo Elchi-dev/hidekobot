@@ -30,6 +30,7 @@ const connect = () => {
   const es = new EventSource('/panel/events');
   let t = 0;
   es.addEventListener('change', () => { clearTimeout(t); t = setTimeout(() => onChange().catch(() => {}), 120) });
+  if ($('[data-live="chat"]')) es.addEventListener('chat', () => { clearTimeout(t); t = setTimeout(() => refreshRegions().catch(() => {}), 120) });
   es.addEventListener('gone', () => { es.close(); location.href = '/panel' });
 };
 if ('EventSource' in window) connect();

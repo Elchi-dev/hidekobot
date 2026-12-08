@@ -2,8 +2,10 @@ package web
 
 import (
 	"context"
+
 	"encoding/json"
 	"errors"
+	"github.com/Elchi-dev/hidekobot/internal/bot"
 	"io"
 	"net/http"
 	"strings"
@@ -126,6 +128,8 @@ func (s *Server) checkPost(w http.ResponseWriter, r *http.Request, sess string) 
 }
 
 type overview struct {
+	Bot           *bot.Status
+	Lines         []bot.Line
 	Connections   []connection
 	BotMod        bool
 	Commands      int
@@ -153,6 +157,13 @@ func (s *Server) panelHome(w http.ResponseWriter, r *http.Request) {
 	o := overview{Connections: s.connections(ctx), BotMod: s.botIsMod(ctx), SetupDone: s.st.Setting(ctx, "setup_done", "") != "", ChannelOwner: strings.EqualFold(u.Login, s.cfg.ChannelLogin)}
 	o.Commands, o.Viewers = s.st.Counts(ctx)
 	o.ConnectedBoth = o.Connections[0].Connected && o.Connections[1].Connected
+	if s.bot != nil {
+		st := s.bot.Status()
+		o.Bot, o.Lines = &st, s.bot.Lines()
+		if len(o.Lines) > 12 {
+			o.Lines = o.Lines[len(o.Lines)-12:] // the newest, oldest on top like in a chat
+		}
+	}
 	o.ReadyForChat = o.ConnectedBoth && o.BotMod
 	s.panelRender(w, r, 200, "panel_home", "Übersicht", u, role, sess, panelView{Section: "home", Body: o})
 }
@@ -378,6 +389,8 @@ func (s *Server) panelEvents(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Accel-Buffering", "no")
 	ch, cancel := s.panel.Subscribe()
 	defer cancel()
+	said, cancelChat := s.chat.Subscribe()
+	defer cancelChat()
 	w.Write([]byte("retry: 2000\n\n"))
 	fl.Flush()
 	ping := time.NewTicker(20 * time.Second)
@@ -393,6 +406,11 @@ func (s *Server) panelEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if _, err := w.Write([]byte("event: change\ndata: {}\n\n")); err != nil {
+				return
+			}
+			fl.Flush()
+		case <-said:
+			if _, err := w.Write([]byte("event: chat\ndata: {}\n\n")); err != nil {
 				return
 			}
 			fl.Flush()

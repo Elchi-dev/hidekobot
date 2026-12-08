@@ -1,0 +1,246 @@
+package bot
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Elchi-dev/hidekobot/internal/store"
+	"github.com/Elchi-dev/hidekobot/internal/twitch"
+)
+
+type sent struct{ Broadcaster, Sender, Text, Reply string }
+
+type fake struct {
+	mu   sync.Mutex
+	sent []sent
+	subs []twitch.Subscription
+}
+
+func (f *fake) server(t *testing.T) *httptest.Server {
+	m := http.NewServeMux()
+	m.HandleFunc("POST /oauth2/token", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"access_token": "app", "expires_in": 3600})
+	})
+	m.HandleFunc("POST /helix/chat/messages", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Broadcaster string `json:"broadcaster_id"`
+			Sender      string `json:"sender_id"`
+			Message     string `json:"message"`
+			Reply       string `json:"reply_parent_message_id"`
+			Source      bool   `json:"for_source_only"`
+		}
+		json.NewDecoder(r.Body).Decode(&b)
+		if !b.Source {
+			t.Error("message sent without for_source_only")
+		}
+		f.mu.Lock()
+		f.sent = append(f.sent, sent{b.Broadcaster, b.Sender, b.Message, b.Reply})
+		f.mu.Unlock()
+		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{{"message_id": "x", "is_sent": true}}})
+	})
+	m.HandleFunc("GET /helix/eventsub/subscriptions", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		json.NewEncoder(w).Encode(map[string]any{"data": f.subs, "pagination": map[string]any{}})
+	})
+	m.HandleFunc("POST /helix/eventsub/subscriptions", func(w http.ResponseWriter, r *http.Request) {
+		var s twitch.Subscription
+		json.NewDecoder(r.Body).Decode(&s)
+		s.ID, s.Status, s.Transport.Secret = "sub-"+s.Type, "enabled", ""
+		f.mu.Lock()
+		f.subs = append(f.subs, s)
+		f.mu.Unlock()
+		json.NewEncoder(w).Encode(map[string]any{"data": []twitch.Subscription{s}})
+	})
+	m.HandleFunc("DELETE /helix/eventsub/subscriptions", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		id := r.URL.Query().Get("id")
+		out := f.subs[:0]
+		for _, s := range f.subs {
+			if s.ID != id {
+				out = append(out, s)
+			}
+		}
+		f.subs = out
+		w.WriteHeader(204)
+	})
+	ts := httptest.NewServer(m)
+	t.Cleanup(ts.Close)
+	return ts
+}
+
+func (f *fake) messages() []sent {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]sent(nil), f.sent...)
+}
+
+func setup(t *testing.T) (*Bot, *fake, *store.Store) {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.OpenMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	f := &fake{}
+	srv := f.server(t)
+	tw := twitch.New("cid", "sec")
+	tw.AuthBase, tw.APIBase = srv.URL, srv.URL+"/helix"
+	st.SaveToken(ctx, store.Token{Kind: "bot", UserID: "300", Login: "hidekobot", Access: []byte("a"), Refresh: []byte("r"), ExpiresAt: time.Now().Add(time.Hour)})
+	b, err := New(st, tw, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, "https://hideko.example", bytes.Repeat([]byte{7}, 32), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return b, f, st
+}
+
+func (b *Bot) post(t *testing.T, typ, id string, payload any) *httptest.ResponseRecorder {
+	t.Helper()
+	body, _ := json.Marshal(payload)
+	ts := time.Now().UTC().Format(time.RFC3339Nano)
+	m := hmac.New(sha256.New, []byte(b.secret))
+	m.Write([]byte(id + ts))
+	m.Write(body)
+	req := httptest.NewRequest("POST", "/eventsub", bytes.NewReader(body))
+	req.Header.Set("Twitch-Eventsub-Message-Id", id)
+	req.Header.Set("Twitch-Eventsub-Message-Timestamp", ts)
+	req.Header.Set("Twitch-Eventsub-Message-Signature", "sha256="+hex.EncodeToString(m.Sum(nil)))
+	req.Header.Set("Twitch-Eventsub-Message-Type", typ)
+	rec := httptest.NewRecorder()
+	b.ServeHTTP(rec, req)
+	return rec
+}
+
+var seq int
+
+func chat(user, text string, badges ...string) map[string]any {
+	seq++
+	bs := []map[string]string{}
+	for _, b := range badges {
+		bs = append(bs, map[string]string{"set_id": b})
+	}
+	return map[string]any{"subscription": map[string]string{"type": "channel.chat.message"}, "event": map[string]any{
+		"broadcaster_user_id": "300", "chatter_user_id": "u-" + user, "chatter_user_login": strings.ToLower(user), "chatter_user_name": user,
+		"message_id": "m" + string(rune('a'+seq)), "message": map[string]string{"text": text}, "badges": bs}}
+}
+
+func waitSent(t *testing.T, f *fake, n int) []sent {
+	t.Helper()
+	for i := 0; i < 100; i++ {
+		if got := f.messages(); len(got) >= n {
+			return got
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return f.messages()
+}
+
+func TestTestModeSubscribesToItsOwnChat(t *testing.T) {
+	b, f, _ := setup(t)
+	s := b.Status()
+	if !s.TestMode || s.Channel != "hidekobot" || !s.Ready {
+		t.Fatalf("status: %+v", s)
+	}
+	if len(f.subs) != 1 || f.subs[0].Condition["broadcaster_user_id"] != "300" || f.subs[0].Transport.Callback != "https://hideko.example/eventsub" {
+		t.Fatalf("subs: %+v", f.subs)
+	}
+	// once Kazu connects, the bot moves to her channel and drops the old subscription
+	b.st.SaveToken(context.Background(), store.Token{Kind: "channel", UserID: "200", Login: "kazumihideko", Access: []byte("a"), Refresh: []byte("r"), ExpiresAt: time.Now().Add(time.Hour)})
+	b.sync(context.Background())
+	for _, sub := range f.subs {
+		if sub.Condition["broadcaster_user_id"] == "300" {
+			t.Fatal("old test mode subscription kept")
+		}
+	}
+	if s := b.Status(); s.TestMode || s.Channel != "kazumihideko" || len(f.subs) != 3 {
+		t.Fatalf("after connect: %+v %d", s, len(f.subs))
+	}
+}
+
+func TestWebhookSecurity(t *testing.T) {
+	b, _, _ := setup(t)
+	rec := b.post(t, "webhook_callback_verification", "v1", map[string]any{"challenge": "pong"})
+	if rec.Code != 200 || rec.Body.String() != "pong" {
+		t.Fatalf("challenge: %d %q", rec.Code, rec.Body.String())
+	}
+	req := httptest.NewRequest("POST", "/eventsub", strings.NewReader(`{"challenge":"x"}`))
+	req.Header.Set("Twitch-Eventsub-Message-Id", "a")
+	req.Header.Set("Twitch-Eventsub-Message-Timestamp", time.Now().UTC().Format(time.RFC3339))
+	req.Header.Set("Twitch-Eventsub-Message-Signature", "sha256=00")
+	req.Header.Set("Twitch-Eventsub-Message-Type", "webhook_callback_verification")
+	rec = httptest.NewRecorder()
+	b.ServeHTTP(rec, req)
+	if rec.Code != 403 {
+		t.Fatalf("unsigned call: %d", rec.Code)
+	}
+}
+
+func TestCommands(t *testing.T) {
+	b, f, st := setup(t)
+	ctx := context.Background()
+	st.SaveCommand(ctx, store.Command{Name: "dc", Kind: "info", Summary: "Discord", Response: "Discord: discord.gg/kazu, {user}", Level: "everyone", Cooldown: 30, UserCooldown: 60, Aliases: []string{"discord"}, Reply: "reply", Enabled: true}, true)
+	st.SaveCommand(ctx, store.Command{Name: "secret", Kind: "mods", Summary: "x", Response: "nur für Mods", Level: "mod", Enabled: true}, true)
+
+	b.post(t, "notification", "n1", chat("Anna", "!discord"))
+	got := waitSent(t, f, 1)
+	if len(got) != 1 || got[0].Text != "Discord: discord.gg/kazu, Anna" || got[0].Reply == "" || got[0].Broadcaster != "300" || got[0].Sender != "300" {
+		t.Fatalf("alias with reply: %+v", got)
+	}
+	// the same message id again is ignored, and the cooldown holds for everyone else
+	b.post(t, "notification", "n1", chat("Anna", "!dc"))
+	b.post(t, "notification", "n2", chat("Ben", "!dc"))
+	// mods have no cooldown and may use mod commands; others may not
+	b.post(t, "notification", "n3", chat("Mia", "!dc", "moderator"))
+	b.post(t, "notification", "n4", chat("Ben", "!secret"))
+	b.post(t, "notification", "n5", chat("Mia", "!secret", "moderator"))
+	got = waitSent(t, f, 3)
+	time.Sleep(50 * time.Millisecond)
+	got = f.messages()
+	if len(got) != 3 || got[1].Text != "Discord: discord.gg/kazu, Mia" || got[2].Text != "nur für Mods" {
+		t.Fatalf("cooldown and levels: %+v", got)
+	}
+	// Shared Chat: a message from the partner channel gets nothing
+	m := chat("Partner", "!secret", "moderator")
+	m["event"].(map[string]any)["source_broadcaster_user_id"] = "999"
+	b.post(t, "notification", "n6", m)
+	time.Sleep(50 * time.Millisecond)
+	if len(f.messages()) != 3 {
+		t.Fatal("answered a Shared Chat message from the partner channel")
+	}
+	lines := b.Lines()
+	if last := lines[len(lines)-1]; !last.Shared {
+		t.Fatalf("shared message not marked: %+v", last)
+	}
+	// the built-ins that run already
+	st.AddTokens(ctx, "u-Lea", "lea", "Lea", 1200)
+	b.post(t, "notification", "n7", chat("Lea", "!tokens"))
+	got = waitSent(t, f, 4)
+	if got[3].Text != "@Lea du hast 1.200 Tokens, Platz 1." {
+		t.Fatalf("tokens: %q", got[3].Text)
+	}
+}
+
+func TestDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{30 * time.Second: "gerade eben", 61 * time.Minute: "1 Stunde 1 Minute", 134 * time.Minute: "2 Stunden 14 Minuten", 400 * 24 * time.Hour: "1 Jahr 1 Monat"} {
+		if got := duration(d); got != want {
+			t.Errorf("%v: %q", d, got)
+		}
+	}
+}

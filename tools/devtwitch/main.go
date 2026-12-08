@@ -1,9 +1,17 @@
 // Command devtwitch is a stand-in for Twitch's OAuth and Helix endpoints, for running the site
 // locally (HIDEKO_DEV=1 TWITCH_AUTH_BASE=http://127.0.0.1:13181 TWITCH_API_BASE=http://127.0.0.1:13181/helix).
 // The sign-in page lets you pick who you are; /mod?login=hidekobot makes an account a moderator.
+// EventSub webhooks work like on Twitch: creating one sends the challenge to the callback, and
+// /chat?als=someone&text=!dc delivers a signed channel.chat.message to it. /chat alone shows
+// the chat as the bot sees it.
 package main
 
 import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -12,6 +20,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"time"
 )
 
 type user struct {
@@ -29,10 +38,61 @@ var users = []user{
 	{"500", "someone", "someone", ""},
 }
 
+type sub struct {
+	ID        string            `json:"id"`
+	Status    string            `json:"status"`
+	Type      string            `json:"type"`
+	Version   string            `json:"version"`
+	Condition map[string]string `json:"condition"`
+	Transport struct {
+		Method   string `json:"method"`
+		Callback string `json:"callback"`
+		Secret   string `json:"secret,omitempty"`
+	} `json:"transport"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type said struct {
+	At   time.Time
+	Who  string
+	Text string
+}
+
 var (
 	mu   sync.Mutex
 	mods = map[string]bool{"400": true}
+	subs []*sub
+	chat []said
 )
+
+func token() string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// deliver posts a signed EventSub message to a subscription's callback, like Twitch does.
+func deliver(s *sub, typ string, payload any) (*http.Response, error) {
+	body, _ := json.Marshal(payload)
+	id, ts := token(), time.Now().UTC().Format(time.RFC3339Nano)
+	m := hmac.New(sha256.New, []byte(s.Transport.Secret))
+	m.Write([]byte(id + ts))
+	m.Write(body)
+	req, _ := http.NewRequest("POST", s.Transport.Callback, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Twitch-Eventsub-Message-Id", id)
+	req.Header.Set("Twitch-Eventsub-Message-Timestamp", ts)
+	req.Header.Set("Twitch-Eventsub-Message-Signature", "sha256="+hex.EncodeToString(m.Sum(nil)))
+	req.Header.Set("Twitch-Eventsub-Message-Type", typ)
+	req.Header.Set("Twitch-Eventsub-Subscription-Type", s.Type)
+	return http.DefaultClient.Do(req)
+}
+
+func public(s *sub) sub {
+	c := *s
+	c.Transport.Secret = ""
+	return c
+}
 
 func byLogin(l string) (user, bool) {
 	for _, u := range users {
@@ -100,6 +160,127 @@ func main() {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"data": out, "pagination": map[string]string{}})
+	})
+	m.HandleFunc("GET /helix/eventsub/subscriptions", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		out := []sub{}
+		for _, s := range subs {
+			out = append(out, public(s))
+		}
+		mu.Unlock()
+		json.NewEncoder(w).Encode(map[string]any{"data": out, "total": len(out), "pagination": map[string]any{}})
+	})
+	m.HandleFunc("POST /helix/eventsub/subscriptions", func(w http.ResponseWriter, r *http.Request) {
+		s := &sub{}
+		if err := json.NewDecoder(r.Body).Decode(s); err != nil || s.Transport.Secret == "" {
+			http.Error(w, `{"message":"bad subscription"}`, 400)
+			return
+		}
+		s.ID, s.Status, s.CreatedAt = token(), "webhook_callback_verification_pending", time.Now()
+		mu.Lock()
+		subs = append(subs, s)
+		mu.Unlock()
+		w.WriteHeader(202)
+		json.NewEncoder(w).Encode(map[string]any{"data": []sub{public(s)}})
+		go func() {
+			time.Sleep(200 * time.Millisecond)
+			challenge := token()
+			res, err := deliver(s, "webhook_callback_verification", map[string]any{"challenge": challenge, "subscription": public(s)})
+			ok := false
+			if err == nil {
+				var b bytes.Buffer
+				b.ReadFrom(res.Body)
+				res.Body.Close()
+				ok = res.StatusCode == 200 && b.String() == challenge
+			}
+			mu.Lock()
+			if ok {
+				s.Status = "enabled"
+			} else {
+				s.Status = "webhook_callback_verification_failed"
+			}
+			mu.Unlock()
+			log.Printf("eventsub %s %s: %s", s.Type, s.Condition["broadcaster_user_id"], s.Status)
+		}()
+	})
+	m.HandleFunc("DELETE /helix/eventsub/subscriptions", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		out := subs[:0]
+		for _, s := range subs {
+			if s.ID != r.URL.Query().Get("id") {
+				out = append(out, s)
+			}
+		}
+		subs = out
+		mu.Unlock()
+		w.WriteHeader(204)
+	})
+	m.HandleFunc("POST /helix/chat/messages", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Broadcaster string `json:"broadcaster_id"`
+			Sender      string `json:"sender_id"`
+			Message     string `json:"message"`
+		}
+		json.NewDecoder(r.Body).Decode(&b)
+		mu.Lock()
+		chat = append(chat, said{time.Now(), "HidekoBot", b.Message})
+		mu.Unlock()
+		log.Printf("bot says in %s: %s", b.Broadcaster, b.Message)
+		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{{"message_id": token(), "is_sent": true}}})
+	})
+	m.HandleFunc("GET /helix/streams", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
+	})
+	m.HandleFunc("GET /helix/channels", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"game_name": "Just Chatting", "title": "gemütlich"}}})
+	})
+	m.HandleFunc("GET /helix/channels/followers", func(w http.ResponseWriter, r *http.Request) {
+		at := time.Now().AddDate(0, -7, -3).UTC().Format(time.RFC3339)
+		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"followed_at": at}}})
+	})
+	m.HandleFunc("GET /chat", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if text := q.Get("text"); text != "" {
+			u, ok := byLogin(q.Get("als"))
+			if !ok {
+				http.Error(w, "unknown user", 400)
+				return
+			}
+			badges := []map[string]string{}
+			for _, b := range strings.Split(q.Get("badges"), ",") {
+				if b != "" {
+					badges = append(badges, map[string]string{"set_id": b, "id": "1", "info": ""})
+				}
+			}
+			mu.Lock()
+			chat = append(chat, said{time.Now(), u.Display, text})
+			var targets []*sub
+			for _, s := range subs {
+				if s.Type == "channel.chat.message" && s.Status == "enabled" {
+					targets = append(targets, s)
+				}
+			}
+			mu.Unlock()
+			for _, s := range targets {
+				ev := map[string]any{
+					"broadcaster_user_id": s.Condition["broadcaster_user_id"], "chatter_user_id": u.ID, "chatter_user_login": u.Login,
+					"chatter_user_name": u.Display, "broadcaster_user_name": "HidekoBot", "message_id": token(), "message": map[string]any{"text": text}, "badges": badges,
+				}
+				if src := q.Get("quelle"); src != "" {
+					ev["source_broadcaster_user_id"] = src
+				}
+				if res, err := deliver(s, "notification", map[string]any{"subscription": public(s), "event": ev}); err == nil {
+					res.Body.Close()
+				}
+			}
+			time.Sleep(300 * time.Millisecond)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		for _, c := range chat {
+			fmt.Fprintf(w, "%s %s: %s\n", c.At.Format("15:04:05"), c.Who, c.Text)
+		}
 	})
 	m.HandleFunc("GET /mod", func(w http.ResponseWriter, r *http.Request) {
 		u, ok := byLogin(r.URL.Query().Get("login"))

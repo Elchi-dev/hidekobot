@@ -594,6 +594,17 @@ func (s *Store) Leaderboard(ctx context.Context, n int) ([]Rank, error) {
 	return out, rows.Err()
 }
 
+// Balance returns a viewer's tokens and place in the leaderboard (0 if not ranked).
+func (s *Store) Balance(ctx context.Context, userID string) (tokens int64, rank int) {
+	if err := s.db.QueryRowContext(ctx, `SELECT tokens FROM viewers WHERE user_id = ?`, userID).Scan(&tokens); err != nil {
+		return 0, 0
+	}
+	if tokens > 0 {
+		s.db.QueryRowContext(ctx, `SELECT count(*) + 1 FROM viewers WHERE hidden = 0 AND tokens > ?`, tokens).Scan(&rank)
+	}
+	return tokens, rank
+}
+
 // AddTokens credits (or with a negative amount debits, never below zero) a viewer.
 func (s *Store) AddTokens(ctx context.Context, userID, login, display string, amount int64) (int64, error) {
 	now := time.Now().Unix()
