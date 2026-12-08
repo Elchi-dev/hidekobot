@@ -89,7 +89,11 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	srv, err := web.New(cfg, st, twitch.New(cfg.ClientID, cfg.ClientSecret), box, log)
+	tw := twitch.New(cfg.ClientID, cfg.ClientSecret)
+	if cfg.Dev && cfg.TwitchAuthBase != "" {
+		tw.AuthBase, tw.APIBase = cfg.TwitchAuthBase, cfg.TwitchAPIBase
+	}
+	srv, err := web.New(cfg, st, tw, box, log)
 	if err != nil {
 		return err
 	}

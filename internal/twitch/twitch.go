@@ -126,6 +126,22 @@ func (c *Client) Me(ctx context.Context, access string) (User, error) {
 	return r.Data[0], nil
 }
 
+// UserByLogin looks a user up with the app token.
+func (c *Client) UserByLogin(ctx context.Context, login string) (User, error) {
+	app, err := c.AppToken(ctx)
+	if err != nil {
+		return User{}, err
+	}
+	var r struct{ Data []User }
+	if err := c.do(ctx, http.MethodGet, c.APIBase+"/users?login="+url.QueryEscape(login), app, nil, "", &r); err != nil {
+		return User{}, err
+	}
+	if len(r.Data) != 1 {
+		return User{}, errors.New("twitch: no such user")
+	}
+	return r.Data[0], nil
+}
+
 type Mod struct {
 	ID      string `json:"user_id"`
 	Login   string `json:"user_login"`

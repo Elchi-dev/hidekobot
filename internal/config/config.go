@@ -33,6 +33,11 @@ type Config struct {
 	UpdateInterval time.Duration
 	BinaryPath     string // where the running binary lives, for the updater
 
+	// Dev turns on /dev routes (sign in as a test user, the component gallery) and lets the Twitch
+	// endpoints point at a local fake (tools/devtwitch). Never set in production.
+	Dev                           bool
+	TwitchAuthBase, TwitchAPIBase string
+
 	Commit string // set at build time
 }
 
@@ -46,17 +51,20 @@ func env(k, def string) string {
 // Load reads the environment. Missing required values are listed in one error.
 func Load(commit string) (*Config, error) {
 	c := &Config{
-		Addr:         env("HIDEKO_ADDR", "127.0.0.1:13080"),
-		PublicURL:    strings.TrimRight(env("HIDEKO_PUBLIC_URL", "https://hideko.cvhmc.net"), "/"),
-		DataDir:      env("HIDEKO_DATA", "/srv/projects/hidekobot/data"),
-		ClientID:     env("TWITCH_CLIENT_ID", ""),
-		ClientSecret: env("TWITCH_CLIENT_SECRET", ""),
-		BotLogin:     strings.ToLower(env("HIDEKO_BOT_LOGIN", "hidekobot")),
-		ChannelLogin: strings.ToLower(env("HIDEKO_CHANNEL_LOGIN", "kazumihideko")),
-		UpdateRepo:   env("HIDEKO_UPDATE_REPO", "Elchi-dev/hidekobot"),
-		UpdateToken:  env("HIDEKO_UPDATE_TOKEN", ""),
-		BinaryPath:   env("HIDEKO_BINARY", ""),
-		Commit:       commit,
+		Addr:           env("HIDEKO_ADDR", "127.0.0.1:13080"),
+		PublicURL:      strings.TrimRight(env("HIDEKO_PUBLIC_URL", "https://hideko.cvhmc.net"), "/"),
+		DataDir:        env("HIDEKO_DATA", "/srv/projects/hidekobot/data"),
+		ClientID:       env("TWITCH_CLIENT_ID", ""),
+		ClientSecret:   env("TWITCH_CLIENT_SECRET", ""),
+		BotLogin:       strings.ToLower(env("HIDEKO_BOT_LOGIN", "hidekobot")),
+		ChannelLogin:   strings.ToLower(env("HIDEKO_CHANNEL_LOGIN", "kazumihideko")),
+		UpdateRepo:     env("HIDEKO_UPDATE_REPO", "Elchi-dev/hidekobot"),
+		UpdateToken:    env("HIDEKO_UPDATE_TOKEN", ""),
+		BinaryPath:     env("HIDEKO_BINARY", ""),
+		Dev:            env("HIDEKO_DEV", "") == "1",
+		TwitchAuthBase: env("TWITCH_AUTH_BASE", ""),
+		TwitchAPIBase:  env("TWITCH_API_BASE", ""),
+		Commit:         commit,
 	}
 	for _, o := range strings.Split(env("HIDEKO_OWNERS", "elchi_dev,kazumihideko"), ",") {
 		if o = strings.ToLower(strings.TrimSpace(o)); o != "" {
