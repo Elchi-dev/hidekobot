@@ -1,25 +1,34 @@
 <!DOCTYPE html>
-<html lang="de" data-theme="{{.Theme}}" data-page="{{.Page}}"{{if eq .Page "panel" "login" "denied"}} data-cam="1.4"{{end}}>
+<html lang="de" data-theme="{{.Theme}}" data-page="{{.Page}}"{{if .Under}} data-cam="1.4"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{if eq .Title "HidekoBot"}}HidekoBot{{else}}{{.Title}} · HidekoBot{{end}}</title>
-<meta name="description" content="HidekoBot ist der Twitch-Bot von KazumiHideko: Befehle, Timer, Tokens und eine Rangliste, nur für Kazus Chat.">
+<meta name="description" content="HidekoBot ist der Twitch-Bot von KazumiHideko: Befehle, Timer, Tokens und eine Rangliste.">
 <meta property="og:site_name" content="HidekoBot">
 <meta property="og:title" content="{{if eq .Title "HidekoBot"}}HidekoBot{{else}}{{.Title}} · HidekoBot{{end}}">
-<meta property="og:description" content="Der Twitch-Bot von KazumiHideko: Befehle, Timer, Tokens und eine Rangliste, nur für Kazus Chat.">
+<meta property="og:description" content="Der Twitch-Bot von KazumiHideko: Befehle, Timer, Tokens und eine Rangliste.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="de_DE">
+<meta property="og:image" content="{{.Base}}/static/img/logo-180.png?v={{.Version}}">
 <meta name="theme-color" content="{{if eq .Theme "light"}}#f4efe7{{else}}#0b0d1c{{end}}">
-<link rel="icon" href="/static/img/hanko.svg?v={{.Version}}" type="image/svg+xml">
+<link rel="icon" href="/static/img/logo-{{if eq .Theme "light"}}evening{{else}}night{{end}}.svg?v={{.Version}}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/img/logo-180.png?v={{.Version}}">
 <link rel="preload" href="/static/fonts/mochiy-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/zenmaru-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/zenmaru-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/css/tokens.css?v={{.Version}}">
 <link rel="stylesheet" href="/static/css/site.css?v={{.Version}}">
 {{block "css" .}}{{end}}
 </head>
 <body>
 {{block "body" .}}{{end}}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+{{template "botbadge-tpl"}}
+<script src="/static/js/fox.js?v={{.Version}}" defer></script>
+{{block "scene" .}}{{end}}
+<script src="/static/js/mark.js?v={{.Version}}" defer></script>
+<script src="/static/js/site.js?v={{.Version}}" defer></script>
 {{block "js" .}}{{end}}
 </body>
 </html>
