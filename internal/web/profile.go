@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -194,6 +195,8 @@ func (s *Server) collection(ctx context.Context, v store.Viewer, has []store.Bad
 		}
 		out = append(out, c)
 	}
+	// what someone has first, then what is next
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Has && !out[j].Has })
 	return out
 }
 
