@@ -28,6 +28,26 @@
 .nav-item .ico { width: 20px; height: 20px; flex: none }
 .nav-item:hover { background: var(--surface-2); color: var(--ink) }
 .nav-item[aria-current=page] { background: var(--c); color: var(--on-accent) }
+.nav-head { position: relative }
+.nav-head .nav-item { padding-right: var(--s-8) }
+.nav-fold { position: absolute; right: var(--s-1); top: 50%; width: var(--control-s); height: var(--control-s); translate: 0 -50%; display: grid; place-items: center; border: 0; border-radius: var(--r-s); background: transparent; color: inherit; cursor: pointer; transition: background-color var(--t-fast) var(--ease) }
+.nav-fold:hover { background: var(--on-accent-soft) }
+.nav-fold .ico { width: 18px; height: 18px; transition: transform var(--t-med) var(--ease) }
+.nav-group.open .nav-fold .ico { transform: rotate(180deg) }
+.nav-item:not([aria-current]) + .nav-fold { color: var(--ink-3) }
+.subnav { position: relative; display: none; list-style: none; margin: var(--s-1) 0 var(--s-2) var(--s-6); padding: 0 0 0 var(--s-3) }
+.subnav::before { content: ""; position: absolute; left: 0; top: var(--s-1); bottom: var(--s-1); width: 2px; border-radius: var(--r-pill); background: var(--line-2) }
+.nav-group.open .subnav { display: grid; gap: calc(var(--s-1) / 2); animation: drop-in var(--t-med) var(--ease) both }
+@keyframes drop-in { from { opacity: 0; transform: translateY(-6px) } }
+.sub-item { display: flex; align-items: center; gap: var(--s-2); min-height: 34px; padding: 0 var(--s-3); border-radius: var(--r-s); color: var(--ink-2); text-decoration: none; font-weight: 700; font-size: var(--fs-s); transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease) }
+.sub-item[class*=k-]::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--c) }
+.sub-item span { margin-left: auto; color: var(--ink-3); font-size: var(--fs-xs) }
+.sub-item:hover { background: var(--surface-2); color: var(--ink) }
+.sub-item[aria-current] { background: var(--surface-2); color: var(--ink) }
+.subnav .k-info { --c: var(--sky) } .subnav .k-fun { --c: var(--sakura) } .subnav .k-tokens { --c: var(--lemon) } .subnav .k-mods { --c: var(--mint) }
+.subnav-m { display: none; gap: var(--s-1); margin: 0 0 var(--s-4); padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none }
+.subnav-m .sub-item { flex: none; background: var(--surface) }
+.subnav-m .k-info { --c: var(--sky) } .subnav-m .k-fun { --c: var(--sakura) } .subnav-m .k-tokens { --c: var(--lemon) } .subnav-m .k-mods { --c: var(--mint) }
 .side-foot { margin-top: auto; display: grid; gap: var(--s-3) }
 .me { display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-2) }
 .me-t { display: grid; line-height: 1.25 }
@@ -93,6 +113,12 @@
   .side .mark { margin: 0 }
   .side-nav { grid-column: 1 / -1; grid-row: 2; display: flex; overflow-x: auto; scrollbar-width: none }
   .nav-item { flex: none; min-height: var(--control-s) }
+  .side-nav { align-items: center }
+  .nav-group { display: contents }
+  .nav-head { flex: none }
+  .nav-head .nav-item { padding-right: var(--s-3) }
+  .nav-fold, .side .subnav, .nav-group.open .subnav { display: none }
+  .subnav-m { display: flex }
   .side-foot { grid-column: 2; grid-row: 1; margin: 0; display: flex }
   .me { display: none }
   .side-actions { padding: 0 }

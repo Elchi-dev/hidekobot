@@ -85,7 +85,8 @@ func (s *Server) verbinden(w http.ResponseWriter, r *http.Request) {
 /* ---------- the panel ---------- */
 
 type panelView struct {
-	Section string
+	Section  string
+	Currency string
 	Owner   bool
 	Flash   string
 	Problem string
@@ -108,6 +109,7 @@ func (s *Server) inPanel(w http.ResponseWriter, r *http.Request) (*store.User, s
 
 func (s *Server) panelRender(w http.ResponseWriter, r *http.Request, status int, page, title string, u *store.User, role, sess string, pv panelView) {
 	pv.Owner = role == RoleOwner
+	pv.Currency = s.st.Setting(r.Context(), "currency", "Tokens")
 	if pv.Flash == "" {
 		pv.Flash = r.URL.Query().Get("ok")
 	}

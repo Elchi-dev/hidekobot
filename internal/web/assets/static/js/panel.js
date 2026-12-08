@@ -34,6 +34,12 @@ const connect = () => {
 };
 if ('EventSource' in window) connect();
 
+/* ---------- the sidebar: Befehle folds open to its categories ---------- */
+$$('[data-navgroup]').forEach(g => {
+  const b = $('.nav-fold', g);
+  b.addEventListener('click', () => { const open = !g.classList.contains('open'); g.classList.toggle('open', open); b.setAttribute('aria-expanded', open) });
+});
+
 /* ---------- commands: a table with tabs, sorting, quick switches, bulk actions and the editor inside the row ---------- */
 const root = $('#cmdapp');
 if (!root) return;
@@ -43,7 +49,9 @@ const KORDER = { info: 0, fun: 1, tokens: 2, mods: 3 };
 const LEVEL = { everyone: 'Alle', sub: 'Subs', vip: 'VIPs', mod: 'Mods' };
 const LORDER = { everyone: 0, sub: 1, vip: 2, mod: 3 };
 let cmds = []; try { cmds = JSON.parse($('#cmd-data').textContent) || [] } catch (_) {}
-const rows = $('#cmd-rows'), q = $('#cmd-q'), kindSel = $('#cmd-kind'), allBox = $('#cmd-all');
+const rows = $('#cmd-rows'), q = $('#cmd-q'), allBox = $('#cmd-all');
+let kind = new URLSearchParams(location.search).get('k') || '';
+if (!(kind in KIND)) kind = '';
 const tplEditor = $('#tpl-editor'), tplTrash = $('#tpl-trash'), tplChev = $('#tpl-chev');
 let tab = 'own', sortKey = 'name', sortDir = 1, openName = null, creating = false, editor = null, dirty = false;
 const picked = new Set();
@@ -51,7 +59,7 @@ const picked = new Set();
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e };
 const iconBtn = (tpl, label, cls) => { const b = el('button', 'btn small icon ghost ' + cls); b.type = 'button'; b.setAttribute('aria-label', label); b.title = label; b.append(tpl.content.cloneNode(true)); return b };
 const visible = () => {
-  const s = q.value.trim().toLowerCase().replace(/^!/, ''), k = kindSel.value;
+  const s = q.value.trim().toLowerCase().replace(/^!/, ''), k = kind;
   const list = cmds.filter(c => (tab === 'own' ? !c.builtin : c.builtin) && (!k || c.kind === k) &&
     (!s || [c.name, c.summary, c.response, c.group, ...(c.aliases || [])].some(v => (v || '').toLowerCase().includes(s))));
   const key = { cooldown: c => c.cooldown, level: c => LORDER[c.level] }[sortKey];
@@ -61,6 +69,7 @@ const visible = () => {
   });
 };
 const counts = () => {
+  $$('[data-count]').forEach(n => { const k = n.dataset.count; n.textContent = cmds.filter(c => !k || c.kind === k).length });
   $('[data-tab=own] span', root).textContent = cmds.filter(c => !c.builtin).length;
   $('[data-tab=builtin] span', root).textContent = cmds.filter(c => c.builtin).length;
 };
@@ -90,8 +99,8 @@ const render = () => {
   if (creating) frag.append(editor);
   list.forEach(c => { frag.append(row(c)); if (!creating && openName === c.name && editor) frag.append(editor) });
   if (!list.length && !creating) {
-    const p = el('div', 'cempty', q.value || kindSel.value ? 'Kein Befehl passt dazu.' : tab === 'own' ? 'Noch keine eigenen Befehle.' : 'Keine eingebauten Befehle.');
-    if (tab === 'own' && !q.value && !kindSel.value) { const b = el('button', 'btn primary c-sky', 'Ersten Befehl anlegen'); b.type = 'button'; b.addEventListener('click', () => open(null)); p.append(el('br'), b) }
+    const p = el('div', 'cempty', q.value || kind ? 'Kein Befehl passt dazu.' : tab === 'own' ? 'Noch keine eigenen Befehle.' : 'Keine eingebauten Befehle.');
+    if (tab === 'own' && !q.value && !kind) { const b = el('button', 'btn primary c-sky', 'Ersten Befehl anlegen'); b.type = 'button'; b.addEventListener('click', () => open(null)); p.append(el('br'), b) }
     frag.append(p);
   }
   rows.replaceChildren(frag);
@@ -197,7 +206,7 @@ const makeEditor = c => {
 };
 const open = name => {
   creating = !name; openName = name || null; dirty = false;
-  const c = name ? cmds.find(x => x.name === name) : { kind: kindSel.value || 'info', level: 'everyone', cooldown: 5, userCooldown: 15, enabled: true, reply: 'say', aliases: [] };
+  const c = name ? cmds.find(x => x.name === name) : { kind: kind || 'info', level: 'everyone', cooldown: 5, userCooldown: 15, enabled: true, reply: 'say', aliases: [] };
   if (!c) return;
   if (creating && tab !== 'own') setTab('own');
   editor = makeEditor(c); render();
@@ -209,7 +218,19 @@ const close = () => { openName = null; creating = false; editor = null; dirty = 
 /* tabs, filters, sorting, variables */
 const setTab = t => { tab = t; $$('.ctabs .tab', root).forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t)); picked.clear() };
 $$('.ctabs .tab', root).forEach(b => b.addEventListener('click', () => { setTab(b.dataset.tab); openName = null; creating = false; editor = null; render() }));
-q.addEventListener('input', render); kindSel.addEventListener('change', render);
+q.addEventListener('input', render);
+/* categories live in the sidebar, under Befehle; on this page they filter without reloading */
+const subs = $$('.sub-item');
+const setKind = (k, push) => {
+  kind = k; openName = null; creating = false; editor = null;
+  subs.forEach(a => a.toggleAttribute('aria-current', a.dataset.k === k));
+  $('#cmd-title').textContent = k ? KIND[k] : 'Befehle';
+  document.title = (k ? KIND[k] + ' · ' : '') + 'Befehle · HidekoBot';
+  if (push) history.pushState({ k }, '', k ? '/panel/befehle?k=' + k : '/panel/befehle');
+  render();
+};
+subs.forEach(a => a.addEventListener('click', e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); setKind(a.dataset.k, true) }));
+addEventListener('popstate', () => setKind(new URLSearchParams(location.search).get('k') || '', false));
 $$('.sort', root).forEach(b => b.addEventListener('click', () => {
   sortDir = sortKey === b.dataset.sort ? -sortDir : 1; sortKey = b.dataset.sort;
   $$('.sort', root).forEach(x => x.toggleAttribute('aria-sort', x === b)); b.setAttribute('aria-sort', sortDir > 0 ? 'ascending' : 'descending'); render();
@@ -236,7 +257,7 @@ onChange = async () => {
   else if (openName && !dirty) editor = makeEditor(cmds.find(c => c.name === openName));
   render();
 };
-render();
+setKind(kind, false);
 const pick = new URLSearchParams(location.search).get('b');
 if (pick === 'neu') open(null); else if (pick) { const c = cmds.find(x => x.name === pick); if (c) { setTab(c.builtin ? 'builtin' : 'own'); open(pick) } }
 })();

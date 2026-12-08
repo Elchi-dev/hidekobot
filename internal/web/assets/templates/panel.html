@@ -18,7 +18,19 @@
     <a class="mark" href="/panel">{{template "logo"}}<span>HidekoBot</span></a>
     <nav class="side-nav" aria-label="Panel">
       <a class="nav-item c-violet" href="/panel"{{if eq .Data.Section "home"}} aria-current="page"{{end}}>{{template "icon-home"}}<span>Übersicht</span></a>
-      <a class="nav-item c-sky" href="/panel/befehle"{{if eq .Data.Section "befehle"}} aria-current="page"{{end}}>{{template "icon-cmd"}}<span>Befehle</span></a>
+      <div class="nav-group{{if eq .Data.Section "befehle"}} open{{end}}" data-navgroup>
+        <div class="nav-head">
+          <a class="nav-item c-sky" href="/panel/befehle"{{if eq .Data.Section "befehle"}} aria-current="page"{{end}}>{{template "icon-cmd"}}<span>Befehle</span></a>
+          <button class="nav-fold" type="button" aria-expanded="{{if eq .Data.Section "befehle"}}true{{else}}false{{end}}" aria-controls="sub-befehle" aria-label="Kategorien zeigen">{{template "icon-chev"}}</button>
+        </div>
+        <ul class="subnav" id="sub-befehle">
+          <li><a class="sub-item" href="/panel/befehle" data-k="">Alle <span data-count=""></span></a></li>
+          <li><a class="sub-item k-info" href="/panel/befehle?k=info" data-k="info">Infos <span data-count="info"></span></a></li>
+          <li><a class="sub-item k-fun" href="/panel/befehle?k=fun" data-k="fun">Spaß <span data-count="fun"></span></a></li>
+          <li><a class="sub-item k-tokens" href="/panel/befehle?k=tokens" data-k="tokens">{{.Data.Currency}} <span data-count="tokens"></span></a></li>
+          <li><a class="sub-item k-mods" href="/panel/befehle?k=mods" data-k="mods">Mods <span data-count="mods"></span></a></li>
+        </ul>
+      </div>
       <a class="nav-item c-mint" href="/panel/verbindungen"{{if eq .Data.Section "verbindungen"}} aria-current="page"{{end}}>{{template "icon-link"}}<span>Verbindungen</span></a>
       <a class="nav-item c-orange" href="/panel/zugriff"{{if eq .Data.Section "zugriff"}} aria-current="page"{{end}}>{{template "icon-people"}}<span>Zugriff</span></a>
       {{if .Data.Owner}}<a class="nav-item c-sakura" href="/panel/einrichtung">{{template "icon-wand"}}<span>Einrichtung</span></a>{{end}}

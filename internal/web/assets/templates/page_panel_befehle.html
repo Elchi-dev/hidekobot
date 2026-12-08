@@ -2,7 +2,14 @@
 {{define "body"}}
 {{template "shell-start" .}}
 {{with .Data.Body}}
-<header class="ph"><h1>Befehle</h1><p>Was HidekoBot in Kazus Chat auf welchen Befehl antwortet.</p></header>
+<header class="ph"><h1 id="cmd-title">Befehle</h1><p>Was HidekoBot in Kazus Chat auf welchen Befehl antwortet.</p></header>
+<ul class="subnav-m" aria-label="Kategorien">
+  <li><a class="sub-item" href="/panel/befehle" data-k="">Alle <span data-count=""></span></a></li>
+  <li><a class="sub-item k-info" href="/panel/befehle?k=info" data-k="info">Infos <span data-count="info"></span></a></li>
+  <li><a class="sub-item k-fun" href="/panel/befehle?k=fun" data-k="fun">Spaß <span data-count="fun"></span></a></li>
+  <li><a class="sub-item k-tokens" href="/panel/befehle?k=tokens" data-k="tokens">{{.Currency}} <span data-count="tokens"></span></a></li>
+  <li><a class="sub-item k-mods" href="/panel/befehle?k=mods" data-k="mods">Mods <span data-count="mods"></span></a></li>
+</ul>
 <div class="cmdapp" id="cmdapp" data-currency="{{.Currency}}">
   <div class="ctabs" role="tablist" aria-label="Art">
     <button class="tab" type="button" role="tab" data-tab="own" aria-pressed="true">Eigene Befehle <span></span></button>
@@ -11,7 +18,6 @@
 
   <div class="cmdbar">
     <label class="search">{{template "icon-search"}}<input class="input" type="search" id="cmd-q" placeholder="Suchen" autocomplete="off" spellcheck="false" aria-label="Befehle suchen"></label>
-    <label class="pick"><span class="sr">Kategorie</span><select class="input" id="cmd-kind"><option value="">Alle Kategorien</option><option value="info">Infos</option><option value="fun">Spaß</option><option value="tokens">{{.Currency}}</option><option value="mods">Mods</option></select></label>
     <span class="grow"></span>
     <button class="btn c-violet" type="button" id="cmd-vars" aria-expanded="false" aria-controls="vars-panel">{{template "icon-braces"}}Variablen</button>
     <button class="btn primary c-sky" type="button" id="cmd-new">{{template "icon-plus"}}Neuer Befehl</button>
