@@ -23,7 +23,7 @@ var BotScopes = []string{
 
 // Scopes Kazu grants for her channel: the bot may join, and the panel may read her moderators and events.
 var ChannelScopes = []string{
-	"channel:bot", "moderation:read", "channel:read:subscriptions", "bits:read", "channel:read:redemptions",
+	"channel:bot", "moderation:read", "channel:read:subscriptions", "bits:read", "channel:read:redemptions", "channel:read:hype_train",
 }
 
 type Client struct {

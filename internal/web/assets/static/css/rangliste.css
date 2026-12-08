@@ -4,7 +4,8 @@
 .pl.r1 { order: 2; min-height: 330px } .pl.r2 { order: 1; min-height: 290px } .pl.r3 { order: 3; min-height: 266px }
 .pl .n { margin-bottom: var(--s-1); font-family: var(--font-display); font-size: var(--fs-rank); line-height: 1; color: var(--ci) }
 .pl .av { width: 54px; height: 54px; border-radius: var(--r-l); font-size: var(--fs-xl) }
-.pl .who { max-width: 100%; font-weight: 900; font-size: var(--fs-l); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.pl .who { max-width: 100%; font-weight: 900; font-size: var(--fs-l); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none }
+.pl a.who[href]:hover, .rank a.nm[href]:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line-2) }
 .pl .tk { font-family: var(--font-display); font-size: var(--fs-xl); font-variant-numeric: tabular-nums }
 .pl .tk small, .rank .v small { font-family: var(--font-text); font-weight: 700; font-size: var(--fs-xs); color: var(--ink-3); margin-left: var(--s-1) }
 .crown { position: absolute; top: -26px; left: 50%; width: 54px; translate: -50% 0; animation: bob 2.6s ease-in-out infinite }
@@ -17,7 +18,7 @@
 .rank { position: absolute; left: 0; right: 0; height: 60px; display: grid; grid-template-columns: 44px 36px minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: 0 var(--s-5) 0 var(--s-2); border-radius: var(--r-l); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); transition: transform var(--t-xslow) var(--spring), opacity var(--t-slow) var(--ease) }
 .rank.new { opacity: 0 }
 .rank .rk { font-family: var(--font-display); font-size: var(--fs-l); text-align: center; color: var(--ci) }
-.rank .nm { font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.rank .nm { font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none }
 .rank .v { font-family: var(--font-display); font-size: var(--fs-l); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right }
 .plus { position: absolute; right: var(--s-5); top: 50%; margin-top: calc(var(--s-7) * -1); font-family: var(--font-display); font-size: var(--fs-m); color: var(--ci); pointer-events: none; animation: gain var(--t-xslow) var(--ease) forwards }
 @keyframes gain { 0% { opacity: 0; transform: translateY(14px) scale(.6) } 25% { opacity: 1; transform: translateY(0) scale(1.1) } 100% { opacity: 0; transform: translateY(-22px) } }

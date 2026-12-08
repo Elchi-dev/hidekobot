@@ -125,6 +125,7 @@ func (c *Client) Send(ctx context.Context, broadcaster, sender, text, replyTo st
 }
 
 type Stream struct {
+	ID        string
 	Live      bool
 	StartedAt time.Time
 	Game      string
@@ -139,6 +140,7 @@ func (c *Client) StreamInfo(ctx context.Context, broadcaster string) (Stream, er
 	}
 	var s struct {
 		Data []struct {
+			ID        string    `json:"id"`
 			StartedAt time.Time `json:"started_at"`
 			GameName  string    `json:"game_name"`
 			Title     string    `json:"title"`
@@ -148,7 +150,7 @@ func (c *Client) StreamInfo(ctx context.Context, broadcaster string) (Stream, er
 		return Stream{}, err
 	}
 	if len(s.Data) > 0 {
-		return Stream{Live: true, StartedAt: s.Data[0].StartedAt, Game: s.Data[0].GameName, Title: s.Data[0].Title}, nil
+		return Stream{ID: s.Data[0].ID, Live: true, StartedAt: s.Data[0].StartedAt, Game: s.Data[0].GameName, Title: s.Data[0].Title}, nil
 	}
 	var ch struct {
 		Data []struct {
@@ -221,4 +223,36 @@ func (c *Client) ClipURL(ctx context.Context, id string) (string, error) {
 		return "", nil
 	}
 	return r.Data[0].URL, nil
+}
+
+// Chatter is someone in a channel's chat list.
+type Chatter struct {
+	ID    string `json:"user_id"`
+	Login string `json:"user_login"`
+	Name  string `json:"user_name"`
+}
+
+// Chatters lists everyone connected to a channel's chat. access is a user token of the
+// broadcaster or a moderator with moderator:read:chatters; moderator is that user's id.
+func (c *Client) Chatters(ctx context.Context, access, broadcaster, moderator string) ([]Chatter, error) {
+	var out []Chatter
+	cursor := ""
+	for i := 0; i < 100; i++ {
+		q := url.Values{"broadcaster_id": {broadcaster}, "moderator_id": {moderator}, "first": {"1000"}}
+		if cursor != "" {
+			q.Set("after", cursor)
+		}
+		var r struct {
+			Data       []Chatter
+			Pagination struct{ Cursor string }
+		}
+		if err := c.doJSON(ctx, http.MethodGet, c.APIBase+"/chat/chatters?"+q.Encode(), access, nil, &r); err != nil {
+			return nil, err
+		}
+		out = append(out, r.Data...)
+		if cursor = r.Pagination.Cursor; cursor == "" {
+			break
+		}
+	}
+	return out, nil
 }

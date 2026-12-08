@@ -3,7 +3,9 @@
 // The sign-in page lets you pick who you are; /mod?login=hidekobot makes an account a moderator.
 // EventSub webhooks work like on Twitch: creating one sends the challenge to the callback, and
 // /chat?als=someone&text=!dc delivers a signed channel.chat.message to it. /chat alone shows
-// the chat as the bot sees it.
+// the chat as the bot sees it. Everyone who wrote is in the chat list (plus /lurk?als=x).
+// /event?typ=channel.cheer&als=x&bits=100 (or channel.follow, channel.subscribe&tier=1000,
+// channel.subscription.gift&total=5, channel.hype_train.begin, stream.online) sends other events.
 package main
 
 import (
@@ -65,6 +67,7 @@ var (
 	chat []said
 	live bool                     // /live?an=1 starts a fake stream
 	clip = map[string]time.Time{} // clip id -> when it was asked for
+	lurk = map[string]bool{}      // logins in the chat list
 )
 
 func token() string {
@@ -304,6 +307,7 @@ func main() {
 				}
 			}
 			mu.Lock()
+			lurk[u.Login] = true
 			chat = append(chat, said{time.Now(), u.Display, text})
 			var targets []*sub
 			for _, s := range subs {
@@ -331,6 +335,60 @@ func main() {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		for _, c := range chat {
 			fmt.Fprintf(w, "%s %s: %s\n", c.At.Format("15:04:05"), c.Who, c.Text)
+		}
+	})
+	m.HandleFunc("GET /helix/chat/chatters", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		data := []map[string]string{}
+		for l := range lurk {
+			if u, ok := byLogin(l); ok {
+				data = append(data, map[string]string{"user_id": u.ID, "user_login": u.Login, "user_name": u.Display})
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"data": data, "pagination": map[string]any{}, "total": len(data)})
+	})
+	m.HandleFunc("GET /lurk", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		lurk[r.URL.Query().Get("als")] = true
+		mu.Unlock()
+	})
+	m.HandleFunc("GET /event", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		typ := q.Get("typ")
+		ev := map[string]any{"broadcaster_user_id": "300", "tier": q.Get("tier"), "is_anonymous": false, "is_gift": false}
+		if u, ok := byLogin(q.Get("als")); ok {
+			ev["user_id"], ev["user_login"], ev["user_name"] = u.ID, u.Login, u.Display
+		}
+		for _, k := range []string{"bits", "total"} {
+			if v := q.Get(k); v != "" {
+				n := 0
+				fmt.Sscan(v, &n)
+				ev[k] = n
+			}
+		}
+		if typ == "stream.online" {
+			ev["id"], ev["started_at"] = "dev-"+token()[:6], time.Now().UTC().Format(time.RFC3339)
+		}
+		mu.Lock()
+		var targets []*sub
+		for _, s := range subs {
+			if s.Status == "enabled" && s.Type == typ {
+				targets = append(targets, s)
+			}
+		}
+		if len(targets) == 0 && len(subs) > 0 {
+			// in test mode the bot does not subscribe to Bits and subs; send them anyway
+			c := *subs[0]
+			c.Type = typ
+			targets = append(targets, &c)
+		}
+		mu.Unlock()
+		for _, s := range targets {
+			if res, err := deliver(s, "notification", map[string]any{"subscription": public(s), "event": ev}); err == nil {
+				res.Body.Close()
+				fmt.Fprintf(w, "%s: %d\n", typ, res.StatusCode)
+			}
 		}
 	})
 	m.HandleFunc("GET /mod", func(w http.ResponseWriter, r *http.Request) {

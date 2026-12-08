@@ -69,6 +69,7 @@ func (b *Bot) onChat(ctx context.Context, m ChatMessage) {
 	if st.ChannelID != "" && m.BroadcasterID != st.ChannelID {
 		return
 	}
+	b.econChat(ctx, st, m)
 	line := Line{At: b.now(), User: m.ChatterName, Text: m.Message.Text}
 	text := strings.TrimSpace(m.Message.Text)
 	if !strings.HasPrefix(text, "!") {
@@ -105,6 +106,10 @@ func (b *Bot) onChat(ctx context.Context, m ChatMessage) {
 		seq := b.addLine(line)
 		b.note(seq, b.clip(ctx, st, cmd, m, args))
 		return
+	case cmd.Builtin && cmd.Name == "give":
+		seq := b.addLine(line)
+		b.note(seq, b.give(ctx, st, cmd, m, args))
+		return
 	}
 	out := b.render(ctx, cmd, m, args)
 	if out == "" {
@@ -121,6 +126,10 @@ func (b *Bot) say(ctx context.Context, st Status, text, reply string) {
 	if len([]rune(text)) > 500 {
 		text = string([]rune(text)[:497]) + "..."
 	}
+	if !b.budget() {
+		b.addLine(Line{At: b.now(), User: "HidekoBot", Text: text, Bot: true, Note: "Nicht gesendet: zu viele Bot-Nachrichten in kurzer Zeit"})
+		return
+	}
 	res, err := b.tw.Send(ctx, st.ChannelID, st.BotID, text, reply)
 	switch {
 	case err != nil:
@@ -131,6 +140,26 @@ func (b *Bot) say(ctx context.Context, st Status, text, reply string) {
 	default:
 		b.addLine(Line{At: b.now(), User: "HidekoBot", Text: text, Bot: true})
 	}
+}
+
+// budget keeps the bot well under Twitch's limit (20 per 30 s) and out of the way of the
+// people chatting: at most 12 messages in any 30 seconds.
+func (b *Bot) budget() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := b.now()
+	keep := b.sent[:0]
+	for _, t := range b.sent {
+		if now.Sub(t) < 30*time.Second {
+			keep = append(keep, t)
+		}
+	}
+	b.sent = keep
+	if len(b.sent) >= 12 {
+		return false
+	}
+	b.sent = append(b.sent, now)
+	return true
 }
 
 // find looks a command up by name or alias; only enabled commands count.
@@ -185,7 +214,7 @@ func (b *Bot) onCooldown(c store.Command, m ChatMessage) time.Duration {
 var reVar = regexp.MustCompile(`\{([a-z0-9]+)\}`)
 
 // builtinReady lists the built-in commands the bot can already run; the others stay quiet.
-var builtinReady = map[string]bool{"tokens": true, "top": true, "lurk": true, "so": true, "clip": true}
+var builtinReady = map[string]bool{"tokens": true, "top": true, "lurk": true, "so": true, "clip": true, "give": true, "watchtime": true}
 
 // render fills a command's response. Values that need Twitch are only fetched when used.
 func (b *Bot) render(ctx context.Context, c store.Command, m ChatMessage, args []string) string {
@@ -240,6 +269,11 @@ func (b *Bot) value(ctx context.Context, k string, m ChatMessage, target, curren
 	case "tokens":
 		t, _ := b.st.Balance(ctx, m.ChatterID)
 		return thousands(t)
+	case "profile":
+		return b.site + "/p/" + m.ChatterLogin
+	case "watchtime":
+		v, _ := b.st.ViewerByID(ctx, m.ChatterID)
+		return watchtime(v.Minutes())
 	case "rank":
 		if _, r := b.st.Balance(ctx, m.ChatterID); r > 0 {
 			return strconv.Itoa(r)

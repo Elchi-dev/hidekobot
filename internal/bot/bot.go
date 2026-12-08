@@ -43,7 +43,13 @@ type Bot struct {
 
 	onModerators func(context.Context)
 	onLine       func()
+	onTokens     func()
 	lineSeq      uint64
+
+	site   string    // hideko.cvhmc.net, for profile links in chat
+	stream liveState // the stream that earns right now
+	hype   bool      // a Hype Train is running
+	sent   []time.Time
 }
 
 // Status is what the panel shows about the bot.
@@ -83,6 +89,7 @@ func New(st *store.Store, tw *twitch.Client, log *slog.Logger, access AccessFunc
 	b := &Bot{
 		st: st, tw: tw, log: log, access: access, changed: changed, now: time.Now,
 		callback: strings.TrimRight(publicURL, "/") + "/eventsub",
+		site:     strings.TrimPrefix(strings.TrimPrefix(strings.TrimRight(publicURL, "/"), "https://"), "http://"),
 		secret:   hex.EncodeToString(key),
 		seen:     map[string]time.Time{}, cooldown: map[string]time.Time{},
 		wake:  make(chan struct{}, 1),
@@ -143,6 +150,22 @@ func (b *Bot) note(seq uint64, note string) {
 	}
 }
 
+// SetTokensHook is called after bookings, so the leaderboard and profiles update live.
+func (b *Bot) SetTokensHook(f func()) {
+	b.mu.Lock()
+	b.onTokens = f
+	b.mu.Unlock()
+}
+
+func (b *Bot) tokensChanged() {
+	b.mu.Lock()
+	f := b.onTokens
+	b.mu.Unlock()
+	if f != nil {
+		f()
+	}
+}
+
 // SetLineHook is called for every new chat line, so the panel can show it without
 // refreshing everything else.
 func (b *Bot) SetLineHook(f func()) {
@@ -163,6 +186,7 @@ func (b *Bot) Wake() {
 func (b *Bot) Run(ctx context.Context) {
 	t := time.NewTicker(5 * time.Minute)
 	defer t.Stop()
+	go b.earnLoop(ctx)
 	for {
 		if err := b.sync(ctx); err != nil {
 			b.log.Warn("eventsub sync", "err", err)
@@ -208,10 +232,23 @@ func (b *Bot) sync(ctx context.Context) error {
 	want := []twitch.Subscription{
 		{Type: "channel.chat.message", Version: "1", Condition: map[string]string{"broadcaster_user_id": s.ChannelID, "user_id": s.BotID}},
 	}
+	ch := map[string]string{"broadcaster_user_id": s.ChannelID}
+	want = append(want,
+		twitch.Subscription{Type: "stream.online", Version: "1", Condition: ch},
+		twitch.Subscription{Type: "stream.offline", Version: "1", Condition: ch},
+		twitch.Subscription{Type: "channel.follow", Version: "2", Condition: map[string]string{"broadcaster_user_id": s.ChannelID, "moderator_user_id": s.BotID}},
+	)
 	if !s.TestMode {
+		// these need Kazu's channel token; in test mode the bot's own channel has none of it
 		want = append(want,
-			twitch.Subscription{Type: "channel.moderator.add", Version: "1", Condition: map[string]string{"broadcaster_user_id": s.ChannelID}},
-			twitch.Subscription{Type: "channel.moderator.remove", Version: "1", Condition: map[string]string{"broadcaster_user_id": s.ChannelID}},
+			twitch.Subscription{Type: "channel.moderator.add", Version: "1", Condition: ch},
+			twitch.Subscription{Type: "channel.moderator.remove", Version: "1", Condition: ch},
+			twitch.Subscription{Type: "channel.cheer", Version: "1", Condition: ch},
+			twitch.Subscription{Type: "channel.subscribe", Version: "1", Condition: ch},
+			twitch.Subscription{Type: "channel.subscription.message", Version: "1", Condition: ch},
+			twitch.Subscription{Type: "channel.subscription.gift", Version: "1", Condition: ch},
+			twitch.Subscription{Type: "channel.hype_train.begin", Version: "2", Condition: ch},
+			twitch.Subscription{Type: "channel.hype_train.end", Version: "2", Condition: ch},
 		)
 	}
 	have, err := b.tw.Subscriptions(ctx)
@@ -282,6 +319,7 @@ func (b *Bot) sync(ctx context.Context) error {
 		s.Problem = "Abo fehlgeschlagen: " + strings.Join(problems, "; ")
 	}
 	s.Ready = s.SubStatus == "enabled"
+	b.checkStream(ctx, s)
 	b.mu.Lock()
 	s.LastEvent = b.status.LastEvent
 	b.mu.Unlock()

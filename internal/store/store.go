@@ -565,20 +565,22 @@ func (s *Store) DeleteCommand(ctx context.Context, name string) error {
 // Counts returns the numbers the overview shows.
 func (s *Store) Counts(ctx context.Context) (commands, viewers int) {
 	s.db.QueryRowContext(ctx, `SELECT count(*) FROM commands WHERE enabled = 1`).Scan(&commands)
-	s.db.QueryRowContext(ctx, `SELECT count(*) FROM viewers WHERE tokens > 0`).Scan(&viewers)
+	s.db.QueryRowContext(ctx, `SELECT count(*) FROM viewers WHERE tokens > 0 AND excluded = 0`).Scan(&viewers)
 	return
 }
 
 type Rank struct {
 	Pos     int    `json:"pos"`
 	UserID  string `json:"id"`
+	Login   string `json:"login"`
 	Display string `json:"name"`
+	Avatar  string `json:"avatar,omitempty"`
 	Tokens  int64  `json:"tokens"`
 }
 
 // Leaderboard returns the top n visible viewers with tokens.
 func (s *Store) Leaderboard(ctx context.Context, n int) ([]Rank, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT user_id, display, tokens FROM viewers WHERE hidden = 0 AND tokens > 0 ORDER BY tokens DESC, lower(display) LIMIT ?`, n)
+	rows, err := s.db.QueryContext(ctx, `SELECT user_id, login, display, avatar, tokens FROM viewers WHERE hidden = 0 AND excluded = 0 AND tokens > 0 ORDER BY tokens DESC, lower(display) LIMIT ?`, n)
 	if err != nil {
 		return nil, err
 	}
@@ -586,7 +588,7 @@ func (s *Store) Leaderboard(ctx context.Context, n int) ([]Rank, error) {
 	out := []Rank{}
 	for rows.Next() {
 		r := Rank{Pos: len(out) + 1}
-		if err := rows.Scan(&r.UserID, &r.Display, &r.Tokens); err != nil {
+		if err := rows.Scan(&r.UserID, &r.Login, &r.Display, &r.Avatar, &r.Tokens); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -600,18 +602,19 @@ func (s *Store) Balance(ctx context.Context, userID string) (tokens int64, rank 
 		return 0, 0
 	}
 	if tokens > 0 {
-		s.db.QueryRowContext(ctx, `SELECT count(*) + 1 FROM viewers WHERE hidden = 0 AND tokens > ?`, tokens).Scan(&rank)
+		s.db.QueryRowContext(ctx, `SELECT count(*) + 1 FROM viewers WHERE hidden = 0 AND excluded = 0 AND tokens > ?`, tokens).Scan(&rank)
 	}
 	return tokens, rank
 }
 
-// AddTokens credits (or with a negative amount debits, never below zero) a viewer.
+// AddTokens credits (or with a negative amount debits, never below zero) a viewer, as a
+// correction without a reference. The bot books through Book; this is for tests and tools.
 func (s *Store) AddTokens(ctx context.Context, userID, login, display string, amount int64) (int64, error) {
-	now := time.Now().Unix()
-	var bal int64
-	err := s.db.QueryRowContext(ctx, `INSERT INTO viewers (user_id, login, display, tokens, updated_at) VALUES (?, ?, ?, max(?, 0), ?)
-		ON CONFLICT (user_id) DO UPDATE SET login = excluded.login, display = excluded.display, tokens = max(viewers.tokens + ?, 0), updated_at = excluded.updated_at
-		RETURNING tokens`, userID, strings.ToLower(login), display, amount, now, amount).Scan(&bal)
+	if amount < 0 {
+		v, _ := s.ViewerByID(ctx, userID)
+		amount = max(amount, -v.Tokens)
+	}
+	_, bal, err := s.Book(ctx, Entry{Who: Who{userID, login, display}, Amount: amount, Reason: "correction"})
 	return bal, err
 }
 

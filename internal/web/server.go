@@ -72,6 +72,7 @@ func (s *Server) Hub() *Hub { return s.hub }
 func (s *Server) SetBot(b *bot.Bot) {
 	s.bot = b
 	b.SetLineHook(s.chat.Notify)
+	b.SetTokensHook(s.hub.Notify)
 }
 
 // NotifyPanel wakes open panels.
@@ -135,6 +136,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /{$}", s.page("start"))
 	m.HandleFunc("GET /befehle", s.page("befehle"))
 	m.HandleFunc("GET /rangliste", s.page("rangliste"))
+	m.HandleFunc("GET /p/{name}", s.profile)
 	m.HandleFunc("GET /verbinden", s.verbinden)
 	m.HandleFunc("GET /panel", s.panelHome)
 	m.HandleFunc("GET /panel/befehle", s.panelCommands)
@@ -245,7 +247,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 		return
 	}
 	v.Page, v.Theme, v.Version, v.Base = page, s.theme(r), s.cfg.Commit, s.cfg.PublicURL
-	v.Under = !(page == "start" || page == "befehle" || page == "rangliste" || page == "missing")
+	v.Under = !(page == "start" || page == "befehle" || page == "rangliste" || page == "profil" || page == "missing")
 	if v.Version == "" {
 		v.Version = "dev"
 	}

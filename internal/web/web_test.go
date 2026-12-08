@@ -482,3 +482,27 @@ func TestThousands(t *testing.T) {
 		}
 	}
 }
+
+func TestProfilePage(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.st.Book(ctx, store.Entry{Who: store.Who{ID: "1", Login: "Anna_", Display: "Anna_"}, Amount: 120, Reason: "follow", Ref: "follow:1"})
+	e.st.Grant(ctx, "1", "developer", "")
+	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, _ := noRedirect.Get(e.srv.URL + "/p/ANNA_")
+	if res.StatusCode != 301 || res.Header.Get("Location") != "/p/@anna_" {
+		t.Fatalf("redirect: %d %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	res, _ = http.Get(e.srv.URL + "/p/@anna_")
+	b := body(res)
+	for _, want := range []string{"Anna_", "@anna_", "Developer", "120", "Gefolgt", "#1", "</html>"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("profile misses %q", want)
+		}
+	}
+	for _, path := range []string{"/p/@niemand", "/p/@b%C3%B6se", "/p/@" + strings.Repeat("a", 30)} {
+		if res, _ := http.Get(e.srv.URL + path); res.StatusCode != 404 {
+			t.Errorf("%s: %d", path, res.StatusCode)
+		}
+	}
+}

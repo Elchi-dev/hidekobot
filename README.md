@@ -38,12 +38,21 @@ HIDEKO_DEV=1 TWITCH_AUTH_BASE=http://127.0.0.1:13181 TWITCH_API_BASE=http://127.
 - `/dev/stil` shows every component in the current theme.
 - `/rangliste?beispiel` shows the leaderboard with example data.
 - `http://127.0.0.1:13181/mod?login=hidekobot` makes the bot a moderator (for the setup wizard).
+- Connect the bot account through `/verbinden` (pick HidekoBot on the fake sign-in page). It
+  then sits in its own channel in test mode, where chatting earns Tokens as if live.
+- `http://127.0.0.1:13181/chat?als=someone&text=!tokens` writes in chat as anyone
+  (`&badges=moderator`, `&quelle=999` for a Shared Chat message); `/chat` shows the chat.
+- `http://127.0.0.1:13181/event?typ=channel.cheer&als=someone&bits=100` sends other events:
+  `channel.follow`, `channel.subscribe&tier=1000`, `channel.subscription.gift&total=5`,
+  `channel.hype_train.begin`, `stream.online`. `/live?an=1` fakes a live stream, `/lurk?als=x`
+  puts someone in the chat list.
+- `HIDEKO_DEV_EARN=8s` pays the chat list every 8 seconds instead of every 5 minutes.
 
 Before every change goes out:
 
 1. `tools/check.sh` runs what CI runs (gofmt, vet, tests). The tests also check the design rules (`internal/web/design_test.go`): colours, sizes,
    radii, spacing and durations only from `tokens.css`, buttons only from the component, no side
-   bars on cards, nothing rotating on hover, no inline styles, no dashes. CI runs it too.
+   bars on cards, nothing rotating on hover, no inline styles, no dashes, no Japanese. CI runs it too.
 2. `python3 tools/look/look.py` screenshots every page in both themes on desktop and phone and
    fails on console errors. Look at the sheets in `/tmp/look`. Animations get checked frame by
    frame, then once more on the live site in a real browser.

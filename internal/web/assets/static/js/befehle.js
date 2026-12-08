@@ -6,7 +6,7 @@ const log = document.getElementById('log'), typing = document.getElementById('ty
 if (!list || !log) return;
 const rows = [...list.querySelectorAll('.cmd-row')];
 if (!rows.length) return;
-const viewers = [['nachtfalter_', 'c-orange'], ['Kekskruemel', 'c-sky'], ['mirai_moon', 'c-sakura'], ['Tofu_Toni', 'c-violet'], ['laternenlicht', 'c-mint'], ['koffein_kitsune', 'c-lemon']];
+const viewers = [['nachtfalter_', 'c-orange'], ['Kekskruemel', 'c-sky'], ['mirai_moon', 'c-sakura'], ['Tofu_Toni', 'c-violet'], ['pixelpaul', 'c-mint'], ['kaffeejunkie_', 'c-lemon']];
 const badgeTpl = document.getElementById('tpl-botbadge');
 let active = null, seq = 0, vi = 0, auto = 0, userTouched = false;
 

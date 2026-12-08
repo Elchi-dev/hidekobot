@@ -71,7 +71,7 @@ func (b *Bot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case b.queue <- func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		b.event(ctx, typ, ev)
+		b.event(ctx, typ, id, ev)
 	}:
 	default:
 		b.log.Warn("event queue full, dropped", "type", typ)
@@ -122,7 +122,7 @@ func (b *Bot) duplicate(id string) bool {
 	return false
 }
 
-func (b *Bot) event(ctx context.Context, typ string, raw json.RawMessage) {
+func (b *Bot) event(ctx context.Context, typ, id string, raw json.RawMessage) {
 	switch typ {
 	case "channel.chat.message":
 		var m ChatMessage
@@ -135,5 +135,7 @@ func (b *Bot) event(ctx context.Context, typ string, raw json.RawMessage) {
 		if b.onModerators != nil {
 			b.onModerators(ctx)
 		}
+	default:
+		b.econEvent(ctx, typ, id, raw)
 	}
 }

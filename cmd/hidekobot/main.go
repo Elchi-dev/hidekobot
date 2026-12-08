@@ -107,6 +107,9 @@ func serve() error {
 			log.Warn("moderator sync", "err", err)
 		}
 	})
+	if d, err := time.ParseDuration(os.Getenv("HIDEKO_DEV_EARN")); cfg.Dev && err == nil && d > 0 {
+		bot.EarnEvery = d
+	}
 	srv.SetBot(chat)
 	go chat.Run(ctx)
 	hs := &http.Server{Addr: cfg.Addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}

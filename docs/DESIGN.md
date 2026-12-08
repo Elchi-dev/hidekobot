@@ -139,5 +139,5 @@ Accents: sakura `#ff7eb6`, orange `#ff9f45`, lemon `#ffd84d`, mint
 ## Never
 
 Generated images, scroll parallax, pointer parallax, glass cards, emoji as
-icons, Inter, status pills on the opening screen, fake Japanese, one long
+icons, Inter, status pills on the opening screen, any Japanese, one long
 single page, copies of samkra's tiles or text bands.

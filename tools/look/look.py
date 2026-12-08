@@ -19,6 +19,8 @@ SHOTS = [
     ('befehle', '/befehle', None, [('wait', 1500)]),
     ('rangliste', '/rangliste?beispiel', None, [('wait', 1200)]),
     ('missing', '/gibts-nicht', None, []),
+    ('profil', '/p/@nachtfalter_', None, [('wait', 600)]),
+    ('profil-dev', '/p/@elchi_dev', None, [('wait', 600)]),
     ('verbinden', '/verbinden', None, []),
     ('login', '/panel', None, []),
     ('panel-home', '/panel', 'elchi', []),

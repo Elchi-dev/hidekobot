@@ -24,7 +24,7 @@ func TestMigrateTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmds, err := s.Commands(context.Background(), true)
-	if err != nil || len(cmds) != 6 {
+	if err != nil || len(cmds) != 8 {
 		t.Fatalf("seeded commands: %d %v", len(cmds), err)
 	}
 }
@@ -160,12 +160,12 @@ func TestCommandsCRUD(t *testing.T) {
 	}
 	// a built-in command keeps its kind but takes a new text
 	lurk, _ := s.Command(ctx, "lurk")
-	lurk.Kind, lurk.Response = "info", "{user} ist im Fuchsbau."
+	lurk.Kind, lurk.Response = "info", "{user} ist kurz weg."
 	if err := s.SaveCommand(ctx, lurk, false); err != nil {
 		t.Fatal(err)
 	}
 	lurk, _ = s.Command(ctx, "lurk")
-	if lurk.Kind != "fun" || lurk.Response != "{user} ist im Fuchsbau." {
+	if lurk.Kind != "fun" || lurk.Response != "{user} ist kurz weg." {
 		t.Fatalf("builtin update: %+v", lurk)
 	}
 	if err := s.DeleteCommand(ctx, "lurk"); err != ErrNotFound {

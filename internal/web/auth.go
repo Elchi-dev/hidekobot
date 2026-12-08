@@ -299,6 +299,17 @@ func (s *Server) RefreshProfiles(ctx context.Context) error {
 		return err
 	}
 	s.panel.Notify()
+	// chatters' pictures for profiles and the leaderboard, a hundred at a time
+	if missing, _ := s.st.WithoutAvatar(ctx, 100); len(missing) > 0 {
+		if users, err := s.tw.UsersByLogin(ctx, missing); err == nil {
+			av := map[string]string{}
+			for _, u := range users {
+				av[u.ID] = u.Avatar
+			}
+			s.st.SetAvatars(ctx, av)
+			s.hub.Notify()
+		}
+	}
 	return nil
 }
 

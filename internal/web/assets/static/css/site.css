@@ -145,6 +145,7 @@ textarea.input { min-height: 96px; resize: vertical; line-height: 1.5 }
 [data-in].in { opacity: 1; transform: none }
 footer { position: relative; z-index: var(--z-page); width: min(1180px, 100% - 2 * var(--fw) - var(--s-7)); margin: 0 auto calc(var(--fw) + var(--s-5)); display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2) var(--s-5); padding: var(--s-3) var(--s-5); border-radius: var(--r-l); background: var(--glass); color: var(--ink-3); font-size: var(--fs-s) }
 footer a { color: var(--ink-2); text-underline-offset: 3px; text-decoration-color: var(--line-2) }
+footer span + span { display: flex; gap: var(--s-4) }
 
 /* ---------- transitions between pages, themes and the panel ---------- */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal }

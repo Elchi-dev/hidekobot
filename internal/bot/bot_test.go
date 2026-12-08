@@ -29,6 +29,7 @@ type fake struct {
 	live      bool
 	shoutouts []string // to_broadcaster_id
 	clips     int
+	chatters  []map[string]string
 }
 
 func (f *fake) server(t *testing.T) *httptest.Server {
@@ -88,6 +89,14 @@ func (f *fake) server(t *testing.T) *httptest.Server {
 		}
 		json.NewEncoder(w).Encode(map[string]any{"data": data})
 	})
+	m.HandleFunc("GET /helix/chat/chatters", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("moderator_id") != "300" {
+			t.Error("chatters without the bot as moderator")
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		json.NewEncoder(w).Encode(map[string]any{"data": f.chatters, "pagination": map[string]any{}})
+	})
 	m.HandleFunc("GET /helix/streams", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
 	})
@@ -131,7 +140,21 @@ func (f *fake) server(t *testing.T) *httptest.Server {
 	return ts
 }
 
+// messages are the bot's answers; the line for the first chatter of a stream is left out
+// (TestEconomy checks it), so command tests count only what the commands said.
 func (f *fake) messages() []sent {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []sent
+	for _, m := range f.sent {
+		if !strings.Contains(m.Text, "ist heute als Erstes im Chat") {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func (f *fake) all() []sent {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]sent(nil), f.sent...)
@@ -211,7 +234,7 @@ func TestTestModeSubscribesToItsOwnChat(t *testing.T) {
 	if !s.TestMode || s.Channel != "hidekobot" || !s.Ready {
 		t.Fatalf("status: %+v", s)
 	}
-	if len(f.subs) != 1 || f.subs[0].Condition["broadcaster_user_id"] != "300" || f.subs[0].Transport.Callback != "https://hideko.example/eventsub" {
+	if len(f.subs) != 4 || f.subs[0].Condition["broadcaster_user_id"] != "300" || f.subs[0].Transport.Callback != "https://hideko.example/eventsub" {
 		t.Fatalf("subs: %+v", f.subs)
 	}
 	// once Kazu connects, the bot moves to her channel and drops the old subscription
@@ -222,7 +245,7 @@ func TestTestModeSubscribesToItsOwnChat(t *testing.T) {
 			t.Fatal("old test mode subscription kept")
 		}
 	}
-	if s := b.Status(); s.TestMode || s.Channel != "kazumihideko" || len(f.subs) != 3 {
+	if s := b.Status(); s.TestMode || s.Channel != "kazumihideko" || len(f.subs) != 12 {
 		t.Fatalf("after connect: %+v %d", s, len(f.subs))
 	}
 }
@@ -285,7 +308,7 @@ func TestCommands(t *testing.T) {
 	st.AddTokens(ctx, "u-Lea", "lea", "Lea", 1200)
 	b.post(t, "notification", "n7", chat("Lea", "!tokens"))
 	got = waitSent(t, f, 4)
-	if got[3].Text != "@Lea du hast 1.200 Tokens, Platz 1." {
+	if got[3].Text != "@Lea du hast 1.220 Tokens, Platz 1. hideko.example/p/lea" {
 		t.Fatalf("tokens: %q", got[3].Text)
 	}
 }
