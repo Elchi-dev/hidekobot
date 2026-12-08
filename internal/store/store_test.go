@@ -122,3 +122,43 @@ func TestTokenRoundTrip(t *testing.T) {
 		t.Fatal("unknown kind accepted")
 	}
 }
+
+func TestCommandsCRUD(t *testing.T) {
+	ctx := context.Background()
+	s, err := OpenMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	c := Command{Name: "!DC", Kind: "info", Summary: "Kazus Discord", Response: "discord.gg/abc", Level: "everyone", Cooldown: 10, Enabled: true}
+	if err := s.SaveCommand(ctx, c, true); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Command(ctx, "dc")
+	if err != nil || got.Response != "discord.gg/abc" || got.Builtin {
+		t.Fatalf("saved: %+v %v", got, err)
+	}
+	if err := s.SaveCommand(ctx, c, true); err == nil || err.Error() != "Diesen Befehl gibt es schon." {
+		t.Fatalf("duplicate: %v", err)
+	}
+	bad := Command{Name: "a b", Kind: "info", Summary: "x", Response: "y", Level: "everyone"}
+	if err := s.SaveCommand(ctx, bad, true); err == nil {
+		t.Fatal("bad name accepted")
+	}
+	// a built-in command keeps its kind but takes a new text
+	lurk, _ := s.Command(ctx, "lurk")
+	lurk.Kind, lurk.Response = "info", "{user} ist im Fuchsbau."
+	if err := s.SaveCommand(ctx, lurk, false); err != nil {
+		t.Fatal(err)
+	}
+	lurk, _ = s.Command(ctx, "lurk")
+	if lurk.Kind != "fun" || lurk.Response != "{user} ist im Fuchsbau." {
+		t.Fatalf("builtin update: %+v", lurk)
+	}
+	if err := s.DeleteCommand(ctx, "lurk"); err != ErrNotFound {
+		t.Fatalf("deleted a builtin: %v", err)
+	}
+	if err := s.DeleteCommand(ctx, "dc"); err != nil {
+		t.Fatal(err)
+	}
+}

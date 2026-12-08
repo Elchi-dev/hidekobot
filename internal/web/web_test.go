@@ -118,7 +118,7 @@ func body(res *http.Response) string {
 
 func TestPublicPages(t *testing.T) {
 	e := newEnv(t)
-	for path, want := range map[string]string{"/": "HidekoBot", "/befehle": "!gamble", "/rangliste": "Noch ist alles offen", "/panel": "Mit Twitch anmelden"} {
+	for path, want := range map[string]string{"/": "HidekoBot", "/befehle": "!gamble", "/rangliste": "Noch keine Einträge", "/verbinden": "Account verbinden", "/panel": "Mit Twitch anmelden"} {
 		res, err := http.Get(e.srv.URL + path)
 		if err != nil {
 			t.Fatal(err)
@@ -132,7 +132,7 @@ func TestPublicPages(t *testing.T) {
 		}
 	}
 	res, _ := http.Get(e.srv.URL + "/gibts-nicht")
-	if b := body(res); res.StatusCode != 404 || !strings.Contains(b, "Hier ist nichts") {
+	if b := body(res); res.StatusCode != 404 || !strings.Contains(b, "Nicht gefunden") {
 		t.Errorf("404 page: %d", res.StatusCode)
 	}
 }
@@ -146,7 +146,7 @@ func TestOwnerSignsIn(t *testing.T) {
 	}
 	res, _ = c.Get(e.srv.URL + "/panel")
 	b := body(res)
-	if !strings.Contains(b, "Hallo Elchi_Dev") || !strings.Contains(b, "Du hast hier alle Rechte") {
+	if !strings.Contains(b, "Hallo Elchi_Dev") || !strings.Contains(b, "Voller Zugriff") {
 		t.Fatal("panel does not greet the owner")
 	}
 }
@@ -155,7 +155,7 @@ func TestStrangerIsRefused(t *testing.T) {
 	e := newEnv(t)
 	c := e.client()
 	res := e.signIn(c, "/auth/login", "random")
-	if b := body(res); res.StatusCode != 403 || !strings.Contains(b, "nur für Kazu, Elchi und Kazus Mods") {
+	if b := body(res); res.StatusCode != 403 || !strings.Contains(b, "hat keinen Zugriff auf das Panel") || strings.Contains(b, "Elchi") {
 		t.Fatalf("stranger: %d", res.StatusCode)
 	}
 	res, _ = c.Get(e.srv.URL + "/panel")
@@ -183,8 +183,8 @@ func TestConnectAndModerators(t *testing.T) {
 	if res := e.signIn(owner, "/auth/connect/bot", "random"); res.StatusCode != 400 {
 		t.Fatalf("wrong bot account: %d", res.StatusCode)
 	}
-	if res := e.signIn(owner, "/auth/connect/bot", "bot"); res.StatusCode != 302 {
-		t.Fatalf("bot connect: %d", res.StatusCode)
+	if res := e.signIn(owner, "/auth/connect/bot", "bot"); res.StatusCode != 302 || res.Header.Get("Location") != "/verbinden?ok=bot" {
+		t.Fatalf("bot connect: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	tk, err := e.st.Token(context.Background(), "bot")
 	if err != nil || tk.Login != "hidekobot" || bytes.Contains(tk.Access, []byte("tok-bot")) {
@@ -204,19 +204,142 @@ func TestConnectAndModerators(t *testing.T) {
 		t.Fatalf("mod login: %d", res.StatusCode)
 	}
 	res, _ := mod.Get(e.srv.URL + "/panel")
-	if b := body(res); !strings.Contains(b, "Du bist hier als Mod von Kazu") {
+	if b := body(res); !strings.Contains(b, "Hallo nachtfalter_") || !strings.Contains(b, "<small>Mod</small>") || strings.Contains(b, "/panel/einrichtung") {
 		t.Fatal("mod panel")
 	}
-	// a mod may not connect accounts
-	res, _ = mod.Get(e.srv.URL + "/auth/connect/bot")
-	if res.StatusCode != 403 {
-		t.Fatalf("mod connect: %d", res.StatusCode)
+	// a mod may not disconnect accounts
+	u, _ := url.Parse(e.srv.URL)
+	var sess string
+	for _, ck := range mod.Jar.Cookies(u) {
+		if ck.Name == e.app.sessName() {
+			sess = ck.Value
+		}
+	}
+	req, _ := http.NewRequest("POST", e.srv.URL+"/panel/disconnect/bot", strings.NewReader("csrf="+csrfFor(sess)))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", e.srv.URL)
+	if res, _ := mod.Do(req); res.StatusCode != 403 {
+		t.Fatalf("mod disconnect: %d", res.StatusCode)
 	}
 	// demodded: the session ends at once
 	e.st.ReplaceModerators(context.Background(), nil)
 	res, _ = mod.Get(e.srv.URL + "/panel")
 	if b := body(res); !strings.Contains(b, "Mit Twitch anmelden") {
 		t.Fatal("demodded mod kept the panel")
+	}
+}
+
+func TestConnectWithoutPanelAccess(t *testing.T) {
+	e := newEnv(t)
+	anyone := e.client()
+	// the bot account has no panel access; signing in with it leads to the connect page
+	if res := e.signIn(anyone, "/auth/login", "bot"); res.StatusCode != 302 || res.Header.Get("Location") != "/verbinden?hinweis=bot" {
+		t.Fatalf("bot login: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	// connecting needs no session, only the right Twitch account
+	if res := e.signIn(anyone, "/auth/connect/bot", "random"); res.StatusCode != 400 {
+		t.Fatalf("wrong account: %d", res.StatusCode)
+	}
+	if _, err := e.st.Token(context.Background(), "bot"); err == nil {
+		t.Fatal("a wrong account was stored")
+	}
+	if res := e.signIn(anyone, "/auth/connect/bot", "bot"); res.StatusCode != 302 {
+		t.Fatalf("bot connect: %d", res.StatusCode)
+	}
+	if tk, err := e.st.Token(context.Background(), "bot"); err != nil || tk.Login != "hidekobot" {
+		t.Fatalf("bot token: %+v %v", tk, err)
+	}
+	res, _ := anyone.Get(e.srv.URL + "/verbinden")
+	if b := body(res); !strings.Contains(b, "Erneut verbinden") {
+		t.Fatal("connect page does not show the connection")
+	}
+}
+
+func TestKazuGetsTheWizardOnce(t *testing.T) {
+	e := newEnv(t)
+	kazu := e.client()
+	if res := e.signIn(kazu, "/auth/login", "kazu"); res.Header.Get("Location") != "/panel/einrichtung" {
+		t.Fatalf("first login: %s", res.Header.Get("Location"))
+	}
+	res, _ := kazu.Get(e.srv.URL + "/panel")
+	if res.StatusCode != 302 || res.Header.Get("Location") != "/panel/einrichtung" {
+		t.Fatalf("panel before setup: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	res, _ = kazu.Get(e.srv.URL + "/panel/einrichtung")
+	b := body(res)
+	if res.StatusCode != 200 || !strings.Contains(b, "/mod HidekoBot") {
+		t.Fatalf("wizard: %d", res.StatusCode)
+	}
+	res, _ = kazu.Get(e.srv.URL + "/panel/einrichtung/status")
+	var st setupStatus
+	json.NewDecoder(res.Body).Decode(&st)
+	res.Body.Close()
+	if st.Channel || st.Mod {
+		t.Fatalf("status before connecting: %+v", st)
+	}
+	e.signIn(kazu, "/auth/connect/channel?zurueck=einrichtung", "kazu")
+	res, _ = kazu.Get(e.srv.URL + "/panel/einrichtung/status")
+	json.NewDecoder(res.Body).Decode(&st)
+	res.Body.Close()
+	if !st.Channel {
+		t.Fatalf("status after connecting: %+v", st)
+	}
+	u, _ := url.Parse(e.srv.URL)
+	var sess string
+	for _, ck := range kazu.Jar.Cookies(u) {
+		if ck.Name == e.app.sessName() {
+			sess = ck.Value
+		}
+	}
+	req, _ := http.NewRequest("POST", e.srv.URL+"/panel/einrichtung/fertig", strings.NewReader("csrf="+csrfFor(sess)))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", e.srv.URL)
+	kazu.Do(req)
+	res, _ = kazu.Get(e.srv.URL + "/panel")
+	if res.StatusCode != 200 {
+		t.Fatalf("panel after setup: %d", res.StatusCode)
+	}
+}
+
+func TestEditCommands(t *testing.T) {
+	e := newEnv(t)
+	c := e.client()
+	e.signIn(c, "/auth/login", "elchi")
+	u, _ := url.Parse(e.srv.URL)
+	var sess string
+	for _, ck := range c.Jar.Cookies(u) {
+		if ck.Name == e.app.sessName() {
+			sess = ck.Value
+		}
+	}
+	post := func(path string, form url.Values) *http.Response {
+		req, _ := http.NewRequest("POST", e.srv.URL+path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", e.srv.URL)
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	form := url.Values{"csrf": {csrfFor(sess)}, "name": {"!dc"}, "kind": {"info"}, "summary": {"Kazus Discord"}, "response": {"discord.gg/abc"}, "level": {"everyone"}, "cooldown": {"10"}, "enabled": {"1"}}
+	if res := post("/panel/befehle", form); res.StatusCode != 303 {
+		t.Fatalf("create: %d %s", res.StatusCode, body(res))
+	}
+	if cmd, err := e.st.Command(context.Background(), "dc"); err != nil || !cmd.Enabled {
+		t.Fatalf("created: %+v %v", cmd, err)
+	}
+	form.Set("csrf", "wrong")
+	if res := post("/panel/befehle/dc/loeschen", form); res.StatusCode != 403 {
+		t.Fatalf("delete without csrf: %d", res.StatusCode)
+	}
+	form.Set("csrf", csrfFor(sess))
+	form.Set("summary", "")
+	if res := post("/panel/befehle/dc", form); res.StatusCode != 400 || !strings.Contains(body(res), "Die Beschreibung braucht") {
+		t.Fatalf("invalid update: %d", res.StatusCode)
+	}
+	if res := post("/panel/befehle/dc/loeschen", form); res.StatusCode != 303 {
+		t.Fatalf("delete: %d", res.StatusCode)
 	}
 }
 
@@ -241,7 +364,7 @@ func TestLogoutNeedsCSRFAndOrigin(t *testing.T) {
 	u, _ := url.Parse(e.srv.URL)
 	var sess string
 	for _, ck := range c.Jar.Cookies(u) {
-		if ck.Name == sessionCookie {
+		if ck.Name == e.app.sessName() {
 			sess = ck.Value
 		}
 	}

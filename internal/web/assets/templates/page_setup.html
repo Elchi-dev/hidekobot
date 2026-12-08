@@ -1,0 +1,68 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/setup.css?v={{.Version}}">{{end}}
+{{define "body"}}
+<main class="wiz" id="wiz" data-step="1" data-channel="{{.Data.Status.Channel}}" data-mod="{{.Data.Status.Mod}}" data-bot="{{.Data.Status.Bot}}">
+  <header class="wiz-top">
+    <a class="mark" href="/panel">{{template "logo"}}<span>HidekoBot</span></a>
+    <ol class="steps" aria-label="Schritte">
+      <li data-s="1"><span>1</span></li><li data-s="2"><span>2</span></li><li data-s="3"><span>3</span></li><li data-s="4"><span>{{template "icon-check"}}</span></li>
+    </ol>
+    <a class="btn small c-sky" href="/panel">Später</a>
+  </header>
+
+  <div class="slides">
+    <section class="slide" data-s="1" aria-labelledby="s1">
+      <div class="art hello-art">
+        <img src="/static/img/scene-{{if eq .Theme "light"}}evening{{else}}night{{end}}.webp?v={{.Version}}" alt="" width="1200" height="675">
+        <div class="bubble">{{template "botbadge"}}<b>HidekoBot</b><span>Hi {{.User.Display}}! :3</span></div>
+      </div>
+      <h1 id="s1">Hi {{.User.Display}}!</h1>
+      <p>Ich bin HidekoBot. In drei kurzen Schritten bin ich in deinem Chat.</p>
+      <button class="btn primary big c-sakura" type="button" data-go="2">Los geht's</button>
+    </section>
+
+    <section class="slide" data-s="2" aria-labelledby="s2">
+      <div class="art link-art" id="linkart">
+        <span class="node you"><span class="av c-violet">{{if .User.Avatar}}<img src="{{.User.Avatar}}" alt="" width="96" height="96">{{else}}{{initial .User.Display}}{{end}}</span><small>{{.Data.Channel}}</small></span>
+        <span class="wire"><i></i></span>
+        <span class="node bot"><span class="av botav">{{template "botbadge"}}</span><small>{{.Data.Bot}}</small></span>
+        <span class="done-mark">{{template "icon-check"}}</span>
+      </div>
+      <h1 id="s2">Kanal verbinden</h1>
+      <p class="when-off">Twitch fragt dich gleich, ob HidekoBot in deinem Chat schreiben darf. Einfach zustimmen.</p>
+      <p class="when-on">Dein Kanal ist verbunden.</p>
+      <a class="btn primary big c-mint when-off" href="/auth/connect/channel?zurueck=einrichtung">{{template "twitchglyph"}}Mit Twitch verbinden</a>
+      <button class="btn primary big c-mint when-on" type="button" data-go="3">Weiter</button>
+    </section>
+
+    <section class="slide" data-s="3" aria-labelledby="s3">
+      <div class="art tw-art">
+        <div class="twchat" id="twchat">
+          <div class="tw-head">Stream-Chat</div>
+          <div class="tw-log" id="twlog"></div>
+          <div class="tw-input"><span id="twtype"></span><i class="tw-caret"></i></div>
+        </div>
+      </div>
+      <h1 id="s3">Mach mich zum Mod</h1>
+      <p>Schreib das in deinen Chat:</p>
+      <button class="copy big-copy" type="button" data-copy="/mod HidekoBot">/mod HidekoBot<i>Kopieren</i></button>
+      <p class="wait" id="modwait" aria-live="polite"><span class="spin" aria-hidden="true"></span><span class="t-wait">Ich schaue nach, ob ich schon Mod bin.</span><span class="t-ok">{{template "icon-check"}}Geschafft, ich bin Mod!</span></p>
+    </section>
+
+    <section class="slide" data-s="4" aria-labelledby="s4">
+      <div class="art done-art" id="doneart">
+        <img src="/static/img/scene-{{if eq .Theme "light"}}evening{{else}}night{{end}}.webp?v={{.Version}}" alt="" width="1200" height="675">
+        <div class="bubble">{{template "botbadge"}}<b>HidekoBot</b><span>Bin da! :3</span></div>
+      </div>
+      <h1 id="s4">Fertig!</h1>
+      <p>Als Nächstes kannst du deine Befehle anlegen, zum Beispiel <b>!dc</b> für deinen Discord.</p>
+      {{if not .Data.Status.Bot}}<p class="hint">Der Bot-Account wird noch verbunden, dann schreibt HidekoBot auch.</p>{{end}}
+      <form method="post" action="/panel/einrichtung/fertig" class="done-actions">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="btn big c-sky" type="submit" name="weiter" value="">Zur Übersicht</button>
+        <button class="btn primary big c-sakura" type="submit" name="weiter" value="befehle">Befehle anlegen</button>
+      </form>
+    </section>
+  </div>
+</main>
+{{end}}
+{{define "js"}}<template id="tpl-modbadge"><svg class="modbadge" viewBox="0 0 18 18" role="img" aria-label="Moderator"><rect class="mb-bg" width="18" height="18" rx="3"/><path class="mb-fg" d="M12.6 3.2 14.8 3.2 14.8 5.4 9.4 10.8 10.6 12 9.5 13.1 8.2 11.8 5.6 14.4 4.2 14.4 4.2 13 6.8 10.4 5.5 9.1 6.6 8 7.8 9.2z"/></svg></template><script src="/static/js/setup.js?v={{.Version}}" defer></script>{{end}}

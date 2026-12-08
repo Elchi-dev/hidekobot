@@ -39,7 +39,7 @@ func (s *Server) roleOf(ctx context.Context, u store.User) (string, error) {
 
 // current returns the signed-in user and their role, or nil. A user who lost access loses the session at once.
 func (s *Server) current(r *http.Request) (*store.User, string, string) {
-	c, err := r.Cookie(sessionCookie)
+	c, err := r.Cookie(s.sessName())
 	if err != nil || c.Value == "" {
 		return nil, RoleNone, ""
 	}
@@ -60,15 +60,16 @@ type deniedData struct{ Code, Want, Got string }
 type oauthState struct {
 	State   string `json:"s"`
 	Purpose string `json:"p"`
+	Back    string `json:"b,omitempty"`
 	Expires int64  `json:"e"`
 }
 
 func (s *Server) redirectURI() string { return s.cfg.PublicURL + "/auth/callback" }
 
-func (s *Server) startOAuth(w http.ResponseWriter, r *http.Request, purpose string, scopes []string, force bool) {
-	st := oauthState{State: randomToken(), Purpose: purpose, Expires: s.now().Add(10 * time.Minute).Unix()}
+func (s *Server) startOAuth(w http.ResponseWriter, r *http.Request, purpose, back string, scopes []string, force bool) {
+	st := oauthState{State: randomToken(), Purpose: purpose, Back: back, Expires: s.now().Add(10 * time.Minute).Unix()}
 	b, _ := json.Marshal(st)
-	http.SetCookie(w, &http.Cookie{Name: oauthCookie, Value: base64.RawURLEncoding.EncodeToString(b), Path: "/", MaxAge: 600, HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: s.oauthName(), Value: base64.RawURLEncoding.EncodeToString(b), Path: "/", MaxAge: 600, HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
 	http.Redirect(w, r, s.tw.AuthorizeURL(s.redirectURI(), st.State, scopes, force), http.StatusFound)
 }
 
@@ -77,25 +78,22 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/panel", http.StatusFound)
 		return
 	}
-	s.startOAuth(w, r, "login", nil, false)
+	s.startOAuth(w, r, "login", "", nil, r.URL.Query().Get("anderer") == "1")
 }
 
-// connect lets an owner link the bot account or Kazu's channel.
+// connect links the bot account or Kazu's channel. It needs no panel access: whoever signs in at
+// Twitch must be exactly that account, so nobody else can connect anything. ?zurueck=einrichtung
+// returns to the setup wizard afterwards.
 func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
-	u, role, _ := s.current(r)
-	if u == nil {
-		http.Redirect(w, r, "/panel", http.StatusFound)
-		return
-	}
-	if role != RoleOwner {
-		s.render(w, r, 403, "denied", view{Title: "Kein Zugang", Data: deniedData{Code: "owner"}})
-		return
+	back := ""
+	if r.URL.Query().Get("zurueck") == "einrichtung" {
+		back = "setup"
 	}
 	switch r.PathValue("kind") {
 	case "bot":
-		s.startOAuth(w, r, "bot", twitch.BotScopes, true)
+		s.startOAuth(w, r, "bot", back, twitch.BotScopes, true)
 	case "channel":
-		s.startOAuth(w, r, "channel", twitch.ChannelScopes, true)
+		s.startOAuth(w, r, "channel", back, twitch.ChannelScopes, true)
 	default:
 		s.notFound(w, r)
 	}
@@ -103,8 +101,8 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	c, err := r.Cookie(oauthCookie)
-	http.SetCookie(w, &http.Cookie{Name: oauthCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
+	c, err := r.Cookie(s.oauthName())
+	http.SetCookie(w, &http.Cookie{Name: s.oauthName(), Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
 	var st oauthState
 	if err == nil {
 		if b, err2 := base64.RawURLEncoding.DecodeString(c.Value); err2 == nil {
@@ -117,7 +115,11 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if q.Get("error") != "" {
-		http.Redirect(w, r, "/panel", http.StatusFound)
+		if st.Purpose == "login" {
+			http.Redirect(w, r, "/panel", http.StatusFound)
+		} else {
+			http.Redirect(w, r, "/verbinden", http.StatusFound)
+		}
 		return
 	}
 	tok, err := s.tw.Exchange(ctx, q.Get("code"), s.redirectURI())
@@ -136,7 +138,7 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	case "login":
 		s.finishLogin(w, r, me)
 	case "bot", "channel":
-		s.finishConnect(w, r, st.Purpose, me, tok)
+		s.finishConnect(w, r, st.Purpose, st.Back, me, tok)
 	default:
 		s.render(w, r, 400, "denied", view{Title: "Anmeldung abgelaufen", Data: deniedData{Code: "state"}})
 	}
@@ -161,8 +163,12 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, me twitch.U
 		return
 	}
 	if role == RoleNone {
+		if strings.EqualFold(me.Login, s.cfg.BotLogin) {
+			http.Redirect(w, r, "/verbinden?hinweis=bot", http.StatusFound)
+			return
+		}
 		s.log.Info("panel access refused", "login", me.Login)
-		s.render(w, r, 403, "denied", view{Title: "Kein Zugang", Data: deniedData{Code: "nobody"}, User: &u})
+		s.render(w, r, 403, "denied", view{Title: "Kein Zugriff", Data: deniedData{Code: "nobody"}, User: &u})
 		return
 	}
 	token := randomToken()
@@ -170,37 +176,40 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, me twitch.U
 		s.fail(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", MaxAge: int(sessionTTL.Seconds()), HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: s.sessName(), Value: token, Path: "/", MaxAge: int(sessionTTL.Seconds()), HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
 	s.st.Audit(ctx, u.ID, "login", role)
+	if s.needsSetup(ctx, u) {
+		http.Redirect(w, r, "/panel/einrichtung", http.StatusFound)
+		return
+	}
 	http.Redirect(w, r, "/panel", http.StatusFound)
 }
 
-func (s *Server) finishConnect(w http.ResponseWriter, r *http.Request, kind string, me twitch.User, tok twitch.Tokens) {
+func (s *Server) finishConnect(w http.ResponseWriter, r *http.Request, kind, back string, me twitch.User, tok twitch.Tokens) {
 	ctx := r.Context()
-	u, role, _ := s.current(r)
-	if u == nil || role != RoleOwner {
-		s.render(w, r, 403, "denied", view{Title: "Kein Zugang", Data: deniedData{Code: "owner"}})
-		return
-	}
 	want := s.cfg.BotLogin
 	if kind == "channel" {
 		want = s.cfg.ChannelLogin
 	}
 	if !strings.EqualFold(me.Login, want) {
-		s.render(w, r, 400, "denied", view{Title: "Falsches Konto", Data: deniedData{Code: "wrong", Want: want, Got: me.Login}, User: u, Role: role})
+		s.connectPage(w, r, 400, connectNote{Wrong: kind, Got: me.Display, Want: want})
 		return
 	}
 	if err := s.saveToken(ctx, kind, me, tok); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.st.Audit(ctx, u.ID, "connect", kind+" "+me.Login)
+	s.st.Audit(ctx, me.ID, "connect", kind+" "+me.Login)
 	if kind == "channel" {
 		if err := s.SyncModerators(ctx); err != nil {
 			s.log.Warn("moderator sync", "err", err)
 		}
 	}
-	http.Redirect(w, r, "/panel", http.StatusFound)
+	if back == "setup" {
+		http.Redirect(w, r, "/panel/einrichtung", http.StatusFound)
+		return
+	}
+	http.Redirect(w, r, "/verbinden?ok="+kind, http.StatusFound)
 }
 
 func (s *Server) saveToken(ctx context.Context, kind string, me twitch.User, tok twitch.Tokens) error {
@@ -272,12 +281,12 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", 403)
 		return
 	}
-	if c, err := r.Cookie(sessionCookie); err == nil {
+	if c, err := r.Cookie(s.sessName()); err == nil {
 		if r.FormValue("csrf") == csrfFor(c.Value) {
 			s.st.DeleteSession(r.Context(), c.Value)
 		}
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: s.sessName(), Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.cfg.Secure(), SameSite: http.SameSiteLaxMode})
 	http.Redirect(w, r, "/panel", http.StatusSeeOther)
 }
 
@@ -297,60 +306,5 @@ func (s *Server) disconnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.st.Audit(r.Context(), u.ID, "disconnect", kind)
-	http.Redirect(w, r, "/panel", http.StatusSeeOther)
-}
-
-/* ---------- the panel page ---------- */
-
-type connection struct {
-	Kind, Label, Want, Login, Scopes, Since string
-	Connected, Missing                      bool
-}
-
-type panelData struct {
-	Connections []connection
-	Owners      []store.Owner
-	Mods        []store.Moderator
-}
-
-func (s *Server) panel(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	u, role, sess := s.current(r)
-	if u == nil {
-		s.render(w, r, 200, "login", view{Title: "Panel"})
-		return
-	}
-	var conns []connection
-	for _, k := range []struct {
-		kind, label, want string
-		scopes            []string
-	}{
-		{"bot", "Bot-Account", s.cfg.BotLogin, twitch.BotScopes},
-		{"channel", "Kazus Kanal", s.cfg.ChannelLogin, twitch.ChannelScopes},
-	} {
-		c := connection{Kind: k.kind, Label: k.label, Want: k.want}
-		if t, err := s.st.Token(ctx, k.kind); err == nil {
-			c.Connected, c.Login, c.Since = true, t.Login, t.UpdatedAt.Format("02.01.2006")
-			have := " " + t.Scopes + " "
-			for _, sc := range k.scopes {
-				if !strings.Contains(have, " "+sc+" ") {
-					c.Missing = true
-				}
-			}
-		}
-		conns = append(conns, c)
-	}
-	bound, _ := s.st.Owners(ctx)
-	var owners []store.Owner
-	for _, login := range s.cfg.Owners {
-		o := store.Owner{Login: login}
-		for _, b := range bound {
-			if b.Login == login {
-				o.UserID = b.UserID
-			}
-		}
-		owners = append(owners, o)
-	}
-	mods, _ := s.st.Moderators(ctx)
-	s.render(w, r, 200, "panel", view{Title: "Panel", User: u, Role: role, CSRF: csrfFor(sess), Data: panelData{Connections: conns, Owners: owners, Mods: mods}})
+	http.Redirect(w, r, "/panel/verbindungen", http.StatusSeeOther)
 }

@@ -1,19 +1,12 @@
 {{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}">{{end}}
 {{define "body"}}
-<main class="gate">
-  <div class="gate-card">
-    <div class="gate-seal">{{template "hanko"}}</div>
+{{template "gate-start" .}}
     <h1>{{.Title}}</h1>
     {{with .Data}}
-    {{if eq .Code "nobody"}}<p>Dieses Panel ist nur für Kazu, Elchi und Kazus Mods.{{with $.User}} Du bist bei Twitch als <b>{{.Display}}</b> angemeldet.{{end}}</p>
-    {{else if eq .Code "owner"}}<p>Das dürfen nur Kazu und Elchi.</p>
-    {{else if eq .Code "wrong"}}<p>Du hast dich bei Twitch als <b>{{.Got}}</b> angemeldet. Für diese Verbindung brauchst du das Konto <b>{{.Want}}</b>. Bei Twitch kurz abmelden oder „Nicht du?“ wählen, dann noch einmal.</p>
-    {{else if eq .Code "twitch"}}<p>Twitch hat gerade nicht geantwortet. Versuch es in einer Minute noch einmal.</p>
-    {{else}}<p>Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Tab gestartet. Versuch es einfach noch einmal.</p>{{end}}
+    {{if eq .Code "nobody"}}<p>{{with $.User}}Der Twitch-Account <b>{{.Display}}</b> hat keinen Zugriff auf das Panel.{{else}}Dieser Twitch-Account hat keinen Zugriff auf das Panel.{{end}}</p>
+    {{else if eq .Code "twitch"}}<p>Twitch antwortet gerade nicht. Versuch es in einer Minute nochmal.</p>
+    {{else}}<p>Die Anmeldung ist abgelaufen. Versuch es nochmal.</p>{{end}}
     {{end}}
-    <a class="btn solid kira c-violet" href="/panel">Zum Panel</a>
-  </div>
-  <div class="gate-foot">{{template "theme" .}}<a class="back" href="/" data-rise>Zurück zur Seite</a></div>
-</main>
+    <a class="btn primary c-violet big" href="/auth/login?anderer=1">{{template "twitchglyph"}}Anderen Account verwenden</a>
+{{template "gate-end" .}}
 {{end}}
-{{define "js"}}<script src="/static/js/site.js?v={{.Version}}" defer></script><script src="/static/js/panel.js?v={{.Version}}" defer></script>{{end}}

@@ -1,0 +1,21 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}">{{end}}
+{{define "body"}}
+{{template "shell-start" .}}
+{{with .Data.Body}}
+<header class="ph"><h1>Zugriff</h1><p>Alle Mods von Kazus Kanal haben automatisch Zugriff. Wer bei Twitch kein Mod mehr ist, wird sofort abgemeldet.</p></header>
+<section class="box">
+  <h2>Voller Zugriff</h2>
+  <ul class="people">
+    {{range .Owners}}<li><span class="av c-lemon">{{initial .Login}}</span><b>{{.Login}}</b>{{if not .UserID}}<span class="badge">Noch nie angemeldet</span>{{end}}</li>{{end}}
+  </ul>
+</section>
+<section class="box">
+  <h2>Mods</h2>
+  <ul class="people">
+    {{range .Mods}}<li><span class="av c-sky">{{initial .Display}}</span><b>{{.Display}}</b></li>
+    {{else}}<li class="muted">Sobald Kazus Kanal verbunden ist, erscheinen hier ihre Mods.</li>{{end}}
+  </ul>
+</section>
+{{end}}
+{{template "shell-end" .}}
+{{end}}

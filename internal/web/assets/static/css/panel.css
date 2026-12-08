@@ -1,51 +1,125 @@
-/* The panel lives below the ground: one calm colour, nothing that pulls the eye. */
-body { background: var(--bg) }
-.gate { min-height: 100svh; display: grid; place-items: center; align-content: center; gap: 22px; padding: 24px }
-.gate-card { width: min(440px, 100%); display: grid; justify-items: center; gap: 14px; padding: 40px 30px 30px; border-radius: 28px; background: var(--panel-solid); box-shadow: inset 0 0 0 1px var(--line), 0 30px 60px -36px rgba(10, 5, 30, .6); text-align: center; animation: rise .8s var(--spring) both }
-.gate-seal .hanko { width: 64px; height: 64px; animation: stamp .7s var(--spring) .15s both }
-@keyframes stamp { from { transform: scale(1.8) rotate(-20deg); opacity: 0 } to { transform: none; opacity: 1 } }
-@keyframes rise { from { opacity: 0; transform: translateY(30px) } }
-.gate h1 { font-size: 36px }
-.gate p { margin: 0; color: var(--soft) }
+/* The panel lives below the ground: one calm colour. Navigation on the left, the work on the right. */
+
+/* ---------- doors: sign in, no access, connect an account ---------- */
+.gate { min-height: 100svh; display: grid; place-items: center; align-content: center; gap: var(--s-5); padding: var(--s-6) var(--s-4) }
+.gate-card { width: min(440px, 100%); display: grid; justify-items: center; gap: var(--s-4); padding: var(--s-8) var(--s-7) var(--s-7); border-radius: var(--r-2xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line), var(--sh-2); text-align: center; animation: rise var(--t-slow) var(--spring) both }
+.gate-card.wide { width: min(640px, 100%) }
+.gate-logo .logo { width: 72px; height: 72px; border-radius: var(--r-xl) }
+.gate h1 { font-size: var(--fs-3xl) }
+.gate p { color: var(--ink-2); max-width: 460px }
 .gate p b { color: var(--ink) }
-.gate .fine { font-size: 13.5px; color: var(--mute) }
-.tw-btn { margin-top: 6px; min-height: 50px; padding: 0 24px; font-size: 16.5px }
-.gate-foot { display: flex; align-items: center; gap: 14px; animation: rise .8s var(--spring) .1s both }
-.back { color: var(--soft); font-weight: 700; text-underline-offset: 4px; text-decoration-color: var(--line) }
-.back:hover { color: var(--ink) }
+.gate-foot { display: flex; align-items: center; gap: var(--s-3); animation: rise var(--t-slow) var(--spring) both; animation-delay: 80ms }
+.gate .conns { width: 100%; display: grid; gap: var(--s-3); margin-top: var(--s-2) }
+.gate .conn { grid-template-columns: 52px minmax(0, 1fr) auto; text-align: left; background: var(--surface-2); box-shadow: none }
+.gate .conn-go { grid-column: 1 / -1; justify-self: stretch }
+@keyframes rise { from { opacity: 0; transform: translateY(24px) } }
 
-.pbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 12px max(3vw, 14px); background: var(--bg); box-shadow: 0 1px 0 var(--line) }
-.pbar .mark { font: 400 19px "Mochiy"; margin-right: auto }
-.pbar-right { display: flex; align-items: center; gap: 10px }
-.me { display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 4px; border-radius: 14px; background: var(--panel-solid); box-shadow: inset 0 0 0 1px var(--line) }
-.me img, .me-i { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; font: 400 15px "Mochiy"; background: var(--violet); color: #170f22 }
-.me-n { font-weight: 900; font-size: 15px }
-.me form { margin: 0 }
-.out { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 11px; background: transparent; color: var(--soft); cursor: pointer; transition: background .3s, color .3s }
-.out:hover { background: var(--coral); color: #170f22 }
-.out svg { width: 18px; height: 18px }
-@media (max-width: 640px) { .me-n { display: none } .pbar .btn { padding: 0 14px } }
+.flash { display: flex; align-items: center; gap: var(--s-2); width: 100%; padding: var(--s-3) var(--s-4); border-radius: var(--r-m); font-weight: 700; text-align: left; color: var(--ink) }
+.flash .ico { width: 20px; height: 20px; flex: none }
+.flash.ok { background: var(--tint-mint) } .flash.bad { background: var(--tint-coral) } .flash.info { background: var(--tint-sky) }
+.main > .flash { margin-bottom: var(--s-5) }
 
-.pwrap { width: min(920px, 100% - 28px); margin: 0 auto; padding: 34px 0 60px; display: grid; gap: 16px }
-.hello h1 { font-size: clamp(30px, 5vw, 46px) }
-.hello p { margin: 6px 0 8px; color: var(--soft) }
-.pcard { padding: 24px; border-radius: 24px; background: var(--panel-solid); box-shadow: inset 0 0 0 1px var(--line) }
-.pcard h2 { font-size: 22px; margin-bottom: 4px }
-.pcard .lead { margin: 0 0 16px; color: var(--soft) }
-.conns { display: grid; gap: 10px }
-.conn { --s: var(--mute); display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 16px; border-radius: 18px; background: var(--panel2); box-shadow: inset 3px 0 0 var(--s) }
-.conn.ok { --s: var(--mint) } .conn.warn { --s: var(--lemon) }
-.conn-i { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px; background: var(--s); color: #170f22 }
-.conn-i svg { width: 24px; height: 24px }
-.conn h3 { font: 900 17px "Zen Maru" }
-.conn p { margin: 2px 0 0; color: var(--soft); font-size: 15px }
-.conn p b { color: var(--ink) }
-.conn-a { display: flex; gap: 8px; align-items: center }
+/* ---------- the shell ---------- */
+.app { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100svh }
+.side { position: sticky; top: 0; height: 100svh; display: flex; flex-direction: column; gap: var(--s-6); padding: var(--s-5) var(--s-4); background: var(--surface); box-shadow: 1px 0 0 var(--line) }
+.side .mark { margin: 0 0 0 var(--s-2) }
+.side-nav { display: grid; gap: var(--s-1) }
+.nav-item { --c: var(--violet); display: flex; align-items: center; gap: var(--s-3); min-height: var(--control); padding: 0 var(--s-3); border-radius: var(--r-m); color: var(--ink-2); text-decoration: none; font-weight: 700; transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease) }
+.nav-item .ico { width: 20px; height: 20px; flex: none }
+.nav-item:hover { background: var(--surface-2); color: var(--ink) }
+.nav-item[aria-current=page] { background: var(--c); color: var(--on-accent) }
+.side-foot { margin-top: auto; display: grid; gap: var(--s-3) }
+.me { display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-2) }
+.me-t { display: grid; line-height: 1.25 }
+.me-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.me-t small { color: var(--ink-3); font-size: var(--fs-xs); font-weight: 700 }
+.side-actions { display: flex; gap: var(--s-2); padding: 0 var(--s-2) }
+.side-actions form { margin: 0 }
+
+.main { width: min(1160px, 100%); padding: var(--s-8) var(--s-8) var(--s-9) }
+.ph { display: grid; gap: var(--s-2); margin-bottom: var(--s-6) }
+.ph h1 { font-size: var(--fs-3xl) }
+.ph p { color: var(--ink-2) }
+.ph.row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s-4) }
+.ph.row > div { display: grid; gap: var(--s-2) }
+.box { display: grid; gap: var(--s-3); justify-items: start; padding: var(--s-6); border-radius: var(--r-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line) }
+.box + .box { margin-top: var(--s-4) }
+.box h2 { font-size: var(--fs-xl) }
+.box > p { color: var(--ink-2) }
+
+/* overview */
+.callout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); margin-bottom: var(--s-5); overflow: hidden; border-radius: var(--r-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line) }
+.callout-img { display: block; width: 100%; height: 100%; min-height: 220px; object-fit: cover }
+.callout-t { display: grid; align-content: center; justify-items: start; gap: var(--s-3); padding: var(--s-7) }
+.callout-t h2 { font-size: var(--fs-2xl) }
+.callout-t p { color: var(--ink-2) }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3) }
+.tiles + .tiles { margin-top: var(--s-3) }
+.tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.tile { display: grid; gap: var(--s-2); padding: var(--s-5); border-radius: var(--r-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); text-decoration: none; transition: transform var(--t-med) var(--spring), box-shadow var(--t-med) var(--ease) }
+.tile:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1.5px var(--line-2), var(--sh-1) }
+.tile-k { color: var(--ink-3); font-size: var(--fs-s); font-weight: 700 }
+.tile-v { display: flex; align-items: center; gap: var(--s-2); font-weight: 900; font-size: var(--fs-l); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.tile-v.num { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-2xl) }
+
+/* connections */
+.stack { display: grid; gap: var(--s-3); margin-bottom: var(--s-5) }
+.conn { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-3) var(--s-4); padding: var(--s-4) var(--s-5); border-radius: var(--r-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line) }
+.conn-glyph { width: 52px; height: 52px; display: grid; place-items: center; border-radius: var(--r-l); background: var(--surface-2) }
+.conn-glyph .botbadge { width: 30px; height: 30px; margin: 0 }
+.conn-glyph .tw-glyph { width: 26px; height: 26px; fill: var(--twitch-ink) }
+.conn-glyph.mod .ico { width: 26px; height: 26px; fill: var(--mint); stroke: none }
+.conn-t { display: grid; gap: var(--s-1) }
+.conn-t h2 { font-family: var(--font-text); font-weight: 900; font-size: var(--fs-l) }
+.conn-t p { color: var(--ink-2); font-size: var(--fs-s) }
+.conn-t p b { color: var(--ink) }
+.conn-a { display: flex; gap: var(--s-2) }
 .conn-a form { margin: 0 }
-.state { font-weight: 900; font-size: 14px; color: var(--s) }
-@media (max-width: 680px) { .conn { grid-template-columns: 46px minmax(0, 1fr) } .conn-a { grid-column: 1 / -1 } }
-.people { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px }
-.people li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--panel2) }
-.people .muted, .people li.muted { color: var(--mute); font-size: 14.5px }
-.tag-o, .tag-m { font-size: 12px; font-weight: 900; padding: 3px 9px; border-radius: 8px; color: #170f22 }
-.tag-o { background: var(--lemon) } .tag-m { background: var(--sky) }
+
+/* access */
+.people { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); width: 100% }
+.people li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-l); background: var(--surface-2) }
+.people li.muted { color: var(--ink-3); font-size: var(--fs-s); padding: var(--s-3) var(--s-4) }
+
+/* commands: the list on the left, preview and editor on the right */
+.split { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--s-5); align-items: start }
+.cmdlist { position: sticky; top: var(--s-5); display: grid; gap: var(--s-1); max-height: calc(100svh - var(--s-8)); overflow: auto; padding: var(--s-2); border-radius: var(--r-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line) }
+.cmd-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-m); text-decoration: none; transition: background-color var(--t-fast) var(--ease) }
+.cmd-item b { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-l) }
+.cmd-item span { grid-column: 1; color: var(--ink-3); font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cmd-item em { grid-column: 2; grid-row: 1 / 3; font-style: normal }
+.cmd-item.off b { color: var(--ink-3) }
+.cmd-item:hover { background: var(--surface-2) }
+.cmd-item[aria-current=page] { background: var(--sky) }
+.cmd-item[aria-current=page] b, .cmd-item[aria-current=page] span { color: var(--on-accent) }
+.editor { display: grid; gap: var(--s-4) }
+.preview { border-radius: var(--r-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden }
+.pv-head { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-5); box-shadow: 0 1px 0 var(--line); font-weight: 900; font-size: var(--fs-s) }
+.pv-log { display: grid; gap: var(--s-2); padding: var(--s-4) var(--s-4) var(--s-5) }
+.form { justify-items: stretch; gap: var(--s-4) }
+.form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-4) }
+.input.mono { font-family: var(--font-display) }
+.vars { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: calc(var(--s-2) * -1) }
+.form-foot { display: flex; align-items: center; gap: var(--s-3); padding-top: var(--s-2) }
+.toggle { display: flex; align-items: center; gap: var(--s-3); margin-right: auto; font-weight: 700; cursor: pointer }
+
+@media (max-width: 640px) { .gate .conn { grid-template-columns: 52px minmax(0, 1fr) } .gate .conn > .badge { grid-column: 2; justify-self: start } }
+@media (max-width: 1080px) { .split { grid-template-columns: minmax(0, 1fr) } .cmdlist { position: static; max-height: 260px } .callout { grid-template-columns: minmax(0, 1fr) } .callout-img { min-height: 160px; max-height: 220px } }
+@media (max-width: 860px) {
+  .app { grid-template-columns: minmax(0, 1fr) }
+  .side { position: sticky; z-index: 5; height: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-3); padding: var(--s-3) var(--s-3) var(--s-2) }
+  .side .mark { margin: 0 }
+  .side-nav { grid-column: 1 / -1; grid-row: 2; display: flex; overflow-x: auto; scrollbar-width: none }
+  .nav-item { flex: none; min-height: var(--control-s) }
+  .side-foot { grid-column: 2; grid-row: 1; margin: 0; display: flex }
+  .me { display: none }
+  .side-actions { padding: 0 }
+  .main { padding: var(--s-6) var(--s-4) var(--s-8) }
+  .ph h1 { font-size: var(--fs-2xl) }
+  .conn, .gate .conn { grid-template-columns: 52px minmax(0, 1fr) }
+  .conn > .badge { grid-column: 2; justify-self: start }
+  .conn-a { grid-column: 1 / -1 }
+  .tiles { grid-template-columns: minmax(0, 1fr) }
+  .tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .form-row { grid-template-columns: minmax(0, 1fr) }
+}

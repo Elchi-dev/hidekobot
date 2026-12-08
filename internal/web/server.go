@@ -56,6 +56,21 @@ func New(cfg *config.Config, st *store.Store, tw *twitch.Client, box *secret.Box
 
 func (s *Server) Hub() *Hub { return s.hub }
 
+// Cookie names carry the __Host- prefix over HTTPS; browsers refuse that prefix on plain HTTP (local dev).
+func (s *Server) sessName() string {
+	if s.cfg.Secure() {
+		return sessionCookie
+	}
+	return "hideko"
+}
+
+func (s *Server) oauthName() string {
+	if s.cfg.Secure() {
+		return oauthCookie
+	}
+	return "hideko-oauth"
+}
+
 func (s *Server) parseTemplates() error {
 	funcs := template.FuncMap{
 		"num": func(n int64) string { return thousands(n) },
@@ -64,6 +79,12 @@ func (s *Server) parseTemplates() error {
 			return template.JS(b)
 		},
 		"lower": strings.ToLower,
+		"initial": func(s string) string {
+			for _, r := range s {
+				return strings.ToUpper(string(r))
+			}
+			return "?"
+		},
 	}
 	s.tpl = map[string]*template.Template{}
 	pages, err := fs.Glob(assets, "assets/templates/page_*.html")
@@ -72,7 +93,7 @@ func (s *Server) parseTemplates() error {
 	}
 	for _, p := range pages {
 		name := strings.TrimSuffix(strings.TrimPrefix(p, "assets/templates/page_"), ".html")
-		t, err := template.New("base.html").Funcs(funcs).ParseFS(assets, "assets/templates/base.html", "assets/templates/parts.html", p)
+		t, err := template.New("base.html").Funcs(funcs).ParseFS(assets, "assets/templates/base.html", "assets/templates/parts.html", "assets/templates/panel.html", p)
 		if err != nil {
 			return err
 		}
@@ -86,7 +107,17 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /{$}", s.page("start"))
 	m.HandleFunc("GET /befehle", s.page("befehle"))
 	m.HandleFunc("GET /rangliste", s.page("rangliste"))
-	m.HandleFunc("GET /panel", s.panel)
+	m.HandleFunc("GET /verbinden", s.verbinden)
+	m.HandleFunc("GET /panel", s.panelHome)
+	m.HandleFunc("GET /panel/befehle", s.panelCommands)
+	m.HandleFunc("POST /panel/befehle", s.saveCommand)
+	m.HandleFunc("POST /panel/befehle/{name}", s.saveCommand)
+	m.HandleFunc("POST /panel/befehle/{name}/loeschen", s.deleteCommand)
+	m.HandleFunc("GET /panel/verbindungen", s.panelConnections)
+	m.HandleFunc("GET /panel/zugriff", s.panelAccess)
+	m.HandleFunc("GET /panel/einrichtung", s.setup)
+	m.HandleFunc("GET /panel/einrichtung/status", s.setupStatusAPI)
+	m.HandleFunc("POST /panel/einrichtung/fertig", s.setupDone)
 	m.HandleFunc("GET /auth/login", s.login)
 	m.HandleFunc("GET /auth/connect/{kind}", s.connect)
 	m.HandleFunc("GET /auth/callback", s.callback)
@@ -97,6 +128,14 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/v1/leaderboard/stream", s.apiLeaderboardStream)
 	m.HandleFunc("GET /api/v1/commands", s.apiCommands)
 	m.HandleFunc("GET /healthz", s.health)
+	m.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		r.URL.Path = "/static/img/logo-64.png"
+		s.cached(s.stat).ServeHTTP(w, r)
+	})
+	if s.cfg.Dev {
+		m.HandleFunc("GET /dev/login", s.devLogin)
+		m.HandleFunc("GET /dev/stil", s.devGallery)
+	}
 	m.Handle("GET /static/", s.cached(s.stat))
 	m.HandleFunc("/", s.notFound)
 	return s.headers(m)
@@ -145,11 +184,12 @@ func (s *Server) sameOrigin(r *http.Request) bool {
 /* ---------- pages ---------- */
 
 type view struct {
-	Page, Title, Theme, Version string
-	User                        *store.User
-	Role                        string
-	CSRF                        string
-	Data                        any
+	Page, Title, Theme, Version, Base string
+	Under                             bool // below the ground: the panel and its doors, one calm colour
+	User                              *store.User
+	Role                              string
+	CSRF                              string
+	Data                              any
 }
 
 func (s *Server) theme(r *http.Request) string {
@@ -165,7 +205,8 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page
 		http.Error(w, "page missing", 500)
 		return
 	}
-	v.Page, v.Theme, v.Version = page, s.theme(r), s.cfg.Commit
+	v.Page, v.Theme, v.Version, v.Base = page, s.theme(r), s.cfg.Commit, s.cfg.PublicURL
+	v.Under = !(page == "start" || page == "befehle" || page == "rangliste" || page == "missing")
 	if v.Version == "" {
 		v.Version = "dev"
 	}

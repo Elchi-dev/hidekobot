@@ -1,0 +1,27 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}">{{end}}
+{{define "body"}}
+<main class="gate">
+  <div class="gate-card wide">
+    <span class="gate-logo">{{template "logo"}}</span>
+    <h1>Account verbinden</h1>
+    <p>Hier verbindest du den Bot-Account oder Kazus Kanal mit HidekoBot. Melde dich dafür bei Twitch mit genau diesem Account an.</p>
+    {{with .Data.Note}}
+      {{if eq .OK "bot"}}<p class="flash ok" role="status">Bot-Account verbunden.</p>{{end}}
+      {{if eq .OK "channel"}}<p class="flash ok" role="status">Kanal verbunden.</p>{{end}}
+      {{if eq .Hint "bot"}}<p class="flash info" role="status">Du hast dich mit dem Bot-Account angemeldet. Der hat keinen Zugriff aufs Panel, du kannst ihn aber hier verbinden.</p>{{end}}
+      {{with .Wrong}}<p class="flash bad" role="alert">Du bist bei Twitch als <b>{{$.Data.Note.Got}}</b> angemeldet. Dafür brauchst du den Account <b>{{$.Data.Note.Want}}</b>. Wähl bei Twitch „Nicht du?“ und melde dich mit dem richtigen Account an.</p>{{end}}
+    {{end}}
+    <div class="conns">
+      {{range .Data.Connections}}
+      <section class="conn">
+        <span class="conn-glyph {{.Kind}}">{{template "conn-glyph" .}}</span>
+        <div class="conn-t"><h2>{{.Label}}</h2><p>Anmelden als <b>{{.Want}}</b></p></div>
+        {{template "conn-state" .}}
+        <a class="btn {{if .Connected}}{{else}}primary {{end}}c-mint conn-go" href="/auth/connect/{{.Kind}}">{{template "twitchglyph"}}{{if .Connected}}Erneut verbinden{{else}}Mit Twitch verbinden{{end}}</a>
+      </section>
+      {{end}}
+    </div>
+  </div>
+  <div class="gate-foot">{{template "theme" .}}<a class="btn c-sky" href="/" data-rise>{{template "icon-back"}}Zurück zur Seite</a></div>
+</main>
+{{end}}

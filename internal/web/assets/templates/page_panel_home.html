@@ -1,0 +1,42 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}">{{end}}
+{{define "body"}}
+{{template "shell-start" .}}
+{{with .Data.Body}}
+<header class="ph"><h1>Hallo {{$.User.Display}}</h1><p>So steht HidekoBot gerade da.</p></header>
+
+{{if not .ReadyForChat}}{{if $.Data.Owner}}
+<section class="callout">
+  <img class="callout-img" src="/static/img/scene-{{if eq $.Theme "light"}}evening{{else}}night{{end}}.webp?v={{$.Version}}" alt="" width="1200" height="675">
+  <div class="callout-t">
+    <h2>Fast geschafft</h2>
+    <p>{{if .ChannelOwner}}Noch ein paar Klicks, dann sitzt HidekoBot in deinem Chat.{{else}}HidekoBot ist noch nicht in Kazus Chat.{{end}}</p>
+    <a class="btn primary c-sakura" href="/panel/einrichtung">Einrichtung öffnen</a>
+  </div>
+</section>
+{{end}}{{end}}
+
+<div class="tiles">
+  {{range .Connections}}
+  <a class="tile" href="/panel/verbindungen">
+    <span class="tile-k">{{.Label}}</span>
+    <span class="tile-v"><span class="dot {{if .Connected}}{{if .Missing}}warn{{else}}ok{{end}}{{else}}off{{end}}"></span>{{if .Connected}}{{.Login}}{{else}}Nicht verbunden{{end}}</span>
+  </a>
+  {{end}}
+  <a class="tile" href="/panel/verbindungen">
+    <span class="tile-k">Mod im Kanal</span>
+    <span class="tile-v"><span class="dot {{if .BotMod}}ok{{else}}off{{end}}"></span>{{if .BotMod}}Ja{{else}}Noch nicht{{end}}</span>
+  </a>
+</div>
+<div class="tiles two">
+  <a class="tile" href="/panel/befehle">
+    <span class="tile-k">Aktive Befehle</span>
+    <span class="tile-v num">{{.Commands}}</span>
+  </a>
+  <a class="tile" href="/rangliste">
+    <span class="tile-k">In der Rangliste</span>
+    <span class="tile-v num">{{.Viewers}}</span>
+  </a>
+</div>
+{{end}}
+{{template "shell-end" .}}
+{{end}}

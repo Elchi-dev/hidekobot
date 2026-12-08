@@ -1,0 +1,63 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}">{{end}}
+{{define "body"}}
+{{template "shell-start" .}}
+{{with .Data.Body}}
+<header class="ph row"><div><h1>Befehle</h1><p>Was HidekoBot auf welchen Befehl antwortet.</p></div><a class="btn primary c-sky" href="/panel/befehle?b=neu">{{template "icon-plus"}}Neuer Befehl</a></header>
+<div class="split">
+  <nav class="cmdlist" aria-label="Befehle">
+    {{range .Commands}}<a class="cmd-item{{if not .Enabled}} off{{end}}" href="/panel/befehle?b={{.Name}}"{{if and (not $.Data.Body.New) (eq .Name $.Data.Body.Current.Name)}} aria-current="page"{{end}}><b>!{{.Name}}</b><span>{{.Summary}}</span>{{if not .Enabled}}<em class="badge">Aus</em>{{end}}</a>{{end}}
+    {{if .New}}<a class="cmd-item" href="/panel/befehle?b=neu" aria-current="page"><b>!{{if .Current.Name}}{{.Current.Name}}{{else}}neu{{end}}</b><span>Neuer Befehl</span></a>{{end}}
+  </nav>
+
+  <div class="editor">
+    <section class="preview card-flat" aria-label="Vorschau">
+      <div class="pv-head"><span class="live"></span>Vorschau</div>
+      <div class="pv-log">
+        <p class="msg"><b class="c-sakura">mirai_moon</b>: <span id="pv-cmd">!{{.Current.Name}}</span></p>
+        <p class="msg bot">{{template "botbadge"}}<b class="c-violet">HidekoBot</b>: <span id="pv-out"></span></p>
+      </div>
+    </section>
+
+    <form class="box form" method="post" action="/panel/befehle{{if not .New}}/{{.Current.Name}}{{end}}" id="cmdform">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <div class="form-row">
+        <label class="field"><span>Befehl</span><input class="input mono" name="name" value="{{.Current.Name}}" placeholder="dc" maxlength="32" autocomplete="off" spellcheck="false" {{if not .New}}disabled{{else}}required pattern="!?[a-zA-Z0-9_]{1,32}"{{end}}></label>
+        <label class="field"><span>Kategorie</span><select class="input" name="kind" {{if .Current.Builtin}}disabled{{end}}>
+          <option value="info"{{if eq .Current.Kind "info"}} selected{{end}}>Infos</option>
+          <option value="fun"{{if eq .Current.Kind "fun"}} selected{{end}}>Spaß</option>
+          <option value="tokens"{{if eq .Current.Kind "tokens"}} selected{{end}}>{{.Currency}}</option>
+          <option value="mods"{{if eq .Current.Kind "mods"}} selected{{end}}>Mods</option>
+        </select></label>
+      </div>
+      <label class="field"><span>Beschreibung</span><input class="input" name="summary" value="{{.Current.Summary}}" placeholder="Link zu Kazus Discord" maxlength="120" required></label>
+      <label class="field"><span>Antwort</span><textarea class="input" name="response" id="response" maxlength="450" required placeholder="Kazus Discord: discord.gg/...">{{.Current.Response}}</textarea></label>
+      <div class="vars" aria-label="Platzhalter">
+        <span class="hint">Einfügen:</span>
+        <button class="chip" type="button" data-var="{user}">{user}</button>
+        <button class="chip" type="button" data-var="{target}">{target}</button>
+        <button class="chip" type="button" data-var="{tokens}">{tokens}</button>
+        <button class="chip" type="button" data-var="{currency}">{currency}</button>
+      </div>
+      <div class="form-row">
+        <label class="field"><span>Wer darf ihn nutzen</span><select class="input" name="level">
+          <option value="everyone"{{if eq .Current.Level "everyone"}} selected{{end}}>Alle</option>
+          <option value="sub"{{if eq .Current.Level "sub"}} selected{{end}}>Subs</option>
+          <option value="vip"{{if eq .Current.Level "vip"}} selected{{end}}>VIPs</option>
+          <option value="mod"{{if eq .Current.Level "mod"}} selected{{end}}>Mods</option>
+        </select></label>
+        <label class="field"><span>Cooldown in Sekunden</span><input class="input" type="number" name="cooldown" value="{{.Current.Cooldown}}" min="0" max="3600"></label>
+      </div>
+      <div class="form-foot">
+        <label class="toggle"><input type="hidden" name="enabled" value="{{if .Current.Enabled}}1{{else}}0{{end}}"><button class="switch" type="button" role="switch" aria-checked="{{if .Current.Enabled}}true{{else}}false{{end}}" aria-label="Aktiv"></button><span>Aktiv</span></label>
+        {{if and (not .New) (not .Current.Builtin)}}<button class="btn c-coral" type="submit" form="delform">Löschen</button>{{end}}
+        <button class="btn primary c-mint" type="submit">{{if .New}}Anlegen{{else}}Speichern{{end}}</button>
+      </div>
+      {{if .Current.Builtin}}<p class="hint">Eingebauter Befehl: Name und Kategorie bleiben fest, ausschalten geht.</p>{{end}}
+    </form>
+    {{if and (not .New) (not .Current.Builtin)}}<form id="delform" method="post" action="/panel/befehle/{{.Current.Name}}/loeschen"><input type="hidden" name="csrf" value="{{$.CSRF}}"></form>{{end}}
+  </div>
+</div>
+{{end}}
+{{template "shell-end" .}}
+{{end}}
+{{define "js"}}<script src="/static/js/panel.js?v={{.Version}}" defer></script>{{end}}

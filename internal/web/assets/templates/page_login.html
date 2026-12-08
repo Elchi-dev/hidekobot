@@ -1,14 +1,8 @@
 {{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}">{{end}}
 {{define "body"}}
-<main class="gate">
-  <div class="gate-card">
-    <div class="gate-seal">{{template "hanko"}}</div>
+{{template "gate-start" .}}
     <h1>Panel</h1>
-    <p>Hier stellen Kazu, Elchi und Kazus Mods ein, was HidekoBot sagt und tut.</p>
-    <a class="btn solid kira c-violet tw-btn" href="/auth/login">{{template "twitchglyph"}}Mit Twitch anmelden</a>
-    <p class="fine">Du bleibst 30 Tage angemeldet. Wer kein Mod mehr ist, fliegt sofort raus.</p>
-  </div>
-  <div class="gate-foot">{{template "theme" .}}<a class="back" href="/" data-rise>Zurück zur Seite</a></div>
-</main>
+    <p>Melde dich mit Twitch an.</p>
+    <a class="btn primary c-violet big" href="/auth/login">{{template "twitchglyph"}}Mit Twitch anmelden</a>
+{{template "gate-end" .}}
 {{end}}
-{{define "js"}}<script src="/static/js/site.js?v={{.Version}}" defer></script><script src="/static/js/panel.js?v={{.Version}}" defer></script>{{end}}

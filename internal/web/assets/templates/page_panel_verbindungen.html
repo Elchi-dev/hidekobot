@@ -1,0 +1,33 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}">{{end}}
+{{define "body"}}
+{{template "shell-start" .}}
+{{with .Data.Body}}
+<header class="ph"><h1>Verbindungen</h1><p>Der Bot-Account schreibt im Chat, der Kanal gibt ihm die Rechte dafür.</p></header>
+<div class="stack">
+  {{range .Connections}}
+  <section class="conn panelconn">
+    <span class="conn-glyph {{.Kind}}">{{template "conn-glyph" .}}</span>
+    <div class="conn-t"><h2>{{.Label}}</h2>
+      <p>{{if .Connected}}{{if .Missing}}Verbunden als <b>{{.Login}}</b>, aber es fehlen Rechte. Bitte erneut verbinden.{{else}}Verbunden als <b>{{.Login}}</b> seit {{.Since}}{{end}}{{else}}Anmelden als <b>{{.Want}}</b>{{end}}</p></div>
+    {{template "conn-state" .}}
+    {{if $.Data.Owner}}<div class="conn-a">
+      {{if .Connected}}<form method="post" action="/panel/disconnect/{{.Kind}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn small c-coral" type="submit">Trennen</button></form>{{end}}
+      <a class="btn small {{if not .Connected}}primary {{end}}c-mint" href="/auth/connect/{{.Kind}}">{{if .Connected}}Erneut verbinden{{else}}Verbinden{{end}}</a>
+    </div>{{end}}
+  </section>
+  {{end}}
+  <section class="conn panelconn">
+    <span class="conn-glyph mod"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 3 8.3 7 9.5 4-1.2 7-5.1 7-9.5V6z"/></svg></span>
+    <div class="conn-t"><h2>Mod im Kanal</h2><p>{{if .BotMod}}HidekoBot ist Mod in Kazus Kanal.{{else}}Kazu schreibt in ihrem Chat <b>/mod HidekoBot</b>.{{end}}</p></div>
+    {{if .BotMod}}<span class="badge fill c-mint">Ja</span>{{else}}<span class="badge">Noch nicht</span>{{end}}
+  </section>
+</div>
+
+<section class="box">
+  <h2>Link zum Verbinden</h2>
+  <p>Diesen Link kannst du weitergeben. Dort kann man den Bot-Account oder den Kanal verbinden, ohne Zugriff aufs Panel zu haben.</p>
+  <button class="copy" type="button" data-copy="{{.Link}}">{{.Link}}<i>Kopieren</i></button>
+</section>
+{{end}}
+{{template "shell-end" .}}
+{{end}}

@@ -9,10 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	_ "modernc.org/sqlite"
 )
@@ -342,6 +344,95 @@ func (s *Store) Commands(ctx context.Context, onlyEnabled bool) ([]Command, erro
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// Command returns one command by name.
+func (s *Store) Command(ctx context.Context, name string) (Command, error) {
+	var c Command
+	err := s.db.QueryRowContext(ctx, `SELECT name, kind, summary, response, example, level, cooldown_s, builtin, enabled FROM commands WHERE name = ?`, name).
+		Scan(&c.Name, &c.Kind, &c.Summary, &c.Response, &c.Example, &c.Level, &c.Cooldown, &c.Builtin, &c.Enabled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, ErrNotFound
+	}
+	return c, err
+}
+
+// ErrInvalid is returned for a command the database would refuse; the message says why, in German, for the panel.
+type ErrInvalid struct{ Msg string }
+
+func (e ErrInvalid) Error() string { return e.Msg }
+
+var reCommandName = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
+
+// ValidateCommand normalises a command and checks it before saving.
+func ValidateCommand(c *Command) error {
+	c.Name = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(c.Name)), "!")
+	c.Summary, c.Response = strings.TrimSpace(c.Summary), strings.TrimSpace(c.Response)
+	switch {
+	case !reCommandName.MatchString(c.Name):
+		return ErrInvalid{"Der Name darf nur a bis z, 0 bis 9 und _ enthalten (höchstens 32 Zeichen)."}
+	case c.Summary == "" || utf8.RuneCountInString(c.Summary) > 120:
+		return ErrInvalid{"Die Beschreibung braucht 1 bis 120 Zeichen."}
+	case c.Response == "" || utf8.RuneCountInString(c.Response) > 450:
+		return ErrInvalid{"Die Antwort braucht 1 bis 450 Zeichen."}
+	case c.Cooldown < 0 || c.Cooldown > 3600:
+		return ErrInvalid{"Der Cooldown liegt zwischen 0 und 3600 Sekunden."}
+	}
+	switch c.Kind {
+	case "info", "fun", "tokens", "mods":
+	default:
+		return ErrInvalid{"Unbekannte Kategorie."}
+	}
+	switch c.Level {
+	case "everyone", "sub", "vip", "mod":
+	default:
+		return ErrInvalid{"Unbekannte Stufe."}
+	}
+	return nil
+}
+
+// SaveCommand creates or updates a command. Built-in commands keep their name and kind.
+func (s *Store) SaveCommand(ctx context.Context, c Command, create bool) error {
+	if err := ValidateCommand(&c); err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	if create {
+		_, err := s.db.ExecContext(ctx, `INSERT INTO commands (name, kind, summary, response, example, level, cooldown_s, builtin, enabled, sort, updated_at)
+			VALUES (?, ?, ?, ?, '', ?, ?, 0, ?, (SELECT coalesce(max(sort), 0) + 1 FROM commands), ?)`, c.Name, c.Kind, c.Summary, c.Response, c.Level, c.Cooldown, c.Enabled, now)
+		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
+			return ErrInvalid{"Diesen Befehl gibt es schon."}
+		}
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE commands SET kind = CASE builtin WHEN 1 THEN kind ELSE ? END, summary = ?, response = ?, level = ?, cooldown_s = ?, enabled = ?, updated_at = ? WHERE name = ?`,
+		c.Kind, c.Summary, c.Response, c.Level, c.Cooldown, c.Enabled, now, c.Name)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteCommand removes a command of Kazu's; built-in ones can only be switched off.
+func (s *Store) DeleteCommand(ctx context.Context, name string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM commands WHERE name = ? AND builtin = 0`, name)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Counts returns the numbers the overview shows.
+func (s *Store) Counts(ctx context.Context) (commands, viewers int) {
+	s.db.QueryRowContext(ctx, `SELECT count(*) FROM commands WHERE enabled = 1`).Scan(&commands)
+	s.db.QueryRowContext(ctx, `SELECT count(*) FROM viewers WHERE tokens > 0`).Scan(&viewers)
+	return
 }
 
 type Rank struct {
