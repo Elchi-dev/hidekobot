@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{if eq .Title "HidekoBot"}}HidekoBot{{else}}{{.Title}} · HidekoBot{{end}}</title>
 <meta name="description" content="HidekoBot ist der Twitch-Bot von KazumiHideko: Befehle, Timer, Tokens und eine Rangliste, nur für Kazus Chat.">
+<meta property="og:site_name" content="HidekoBot">
+<meta property="og:title" content="{{if eq .Title "HidekoBot"}}HidekoBot{{else}}{{.Title}} · HidekoBot{{end}}">
+<meta property="og:description" content="Der Twitch-Bot von KazumiHideko: Befehle, Timer, Tokens und eine Rangliste, nur für Kazus Chat.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="de_DE">
 <meta name="theme-color" content="{{if eq .Theme "light"}}#f4efe7{{else}}#0b0d1c{{end}}">
 <link rel="icon" href="/static/img/hanko.svg?v={{.Version}}" type="image/svg+xml">
 <link rel="preload" href="/static/fonts/mochiy-latin.woff2" as="font" type="font/woff2" crossorigin>
