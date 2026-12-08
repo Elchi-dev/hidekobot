@@ -207,7 +207,7 @@ func (s *Server) mePage(w http.ResponseWriter, r *http.Request) {
 		d.Stats = []meStat{
 			{d.Currency + " verdient", thousands(f["earned"]), "lemon"},
 			{"Verschenkt", thousands(f["given"]), "sakura"},
-			{"Geschenkt bekommen", thousands(f["received"]) + "×", "mint"},
+			{"Geschenkt bekommen", thousands(f["received_tokens"]), "mint"},
 			{"Streams dabei", thousands(f["streams"]), "sky"},
 			{"Befehle benutzt", thousands(f["commands"]), "violet"},
 			{"Clips gemacht", thousands(f["clips"]), "orange"},

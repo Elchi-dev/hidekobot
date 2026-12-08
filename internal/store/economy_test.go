@@ -150,3 +150,24 @@ func TestStreamsFromBookings(t *testing.T) {
 		t.Fatalf("streams: %d", f["streams"])
 	}
 }
+
+// A stream from before the watch table still shows in a viewer's list, with what it paid,
+// so the list and the "Streams dabei" count agree.
+func TestStreamsOfIncludesBookedStreams(t *testing.T) {
+	s, ctx := mem(t), context.Background()
+	a := Who{"1", "anna", "Anna"}
+	s.StartStream(ctx, "old", time.Unix(1000, 0))
+	s.Book(ctx, Entry{Who: a, Amount: 20, Reason: "hello", Ref: "hello:old:1"})
+	s.Book(ctx, Entry{Who: a, Amount: 50, Reason: "first", Ref: "first:old"})
+	s.Book(ctx, Entry{Who: a, Amount: 190, Reason: "stream", Ref: "stream:test-2026-12-08:1"})
+	s.Book(ctx, Entry{Who: a, Amount: 30, Reason: "give_in", Ref: "give:x"})
+	s.StartStream(ctx, "new", time.Unix(2000, 0))
+	s.WatchedStream(ctx, "new", "1", 15)
+	got := s.StreamsOf(ctx, "1", 10)
+	if len(got) != 3 || got[0].ID != "new" || got[0].Minutes != 15 || got[1].ID != "old" || got[1].Tokens != 70 || got[2].ID != "test-2026-12-08" || got[2].Tokens != 190 {
+		t.Fatalf("%+v", got)
+	}
+	if f := s.Facts(ctx, "1", time.Now()); f["streams"] != int64(len(got)) || f["received_tokens"] != 30 || f["received"] != 1 {
+		t.Fatalf("facts %v", f)
+	}
+}

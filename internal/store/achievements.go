@@ -54,13 +54,23 @@ type StreamRow struct {
 	Tokens  int64
 }
 
+// streamIDs is every stream a viewer was part of: the watch table only knows streams since
+// the achievements, the ledger knows every stream someone earned in. ?1 is the viewer.
+const streamIDs = `WITH ids(sid) AS (
+	SELECT stream_id FROM stream_watch WHERE user_id = ?1
+	UNION SELECT substr(ref, instr(ref, ':') + 1, instr(substr(ref, instr(ref, ':') + 1), ':') - 1)
+		FROM ledger WHERE user_id = ?1 AND (ref LIKE 'stream:%' OR ref LIKE 'hello:%' OR ref LIKE 'streak:%')
+	UNION SELECT substr(ref, 7) FROM ledger WHERE user_id = ?1 AND ref LIKE 'first:%') `
+
 // StreamsOf lists the streams a viewer watched, newest first, with minutes and Tokens.
 func (s *Store) StreamsOf(ctx context.Context, id string, n int) []StreamRow {
-	rows, err := s.db.QueryContext(ctx, `SELECT w.stream_id, coalesce(st.started_at, 0), w.minutes,
-			coalesce((SELECT sum(amount) FROM ledger l WHERE l.user_id = w.user_id AND (
-				l.ref IN ('stream:' || w.stream_id || ':' || w.user_id, 'hello:' || w.stream_id || ':' || w.user_id, 'streak:' || w.stream_id || ':' || w.user_id)
-				OR l.ref = 'first:' || w.stream_id)), 0)
-		FROM stream_watch w LEFT JOIN streams st ON st.id = w.stream_id WHERE w.user_id = ? ORDER BY st.started_at DESC LIMIT ?`, id, n)
+	rows, err := s.db.QueryContext(ctx, streamIDs+`
+		SELECT ids.sid, coalesce(st.started_at, 0), coalesce(w.minutes, 0),
+			coalesce((SELECT sum(amount) FROM ledger l WHERE l.user_id = ?1 AND (
+				l.ref IN ('stream:' || ids.sid || ':' || ?1, 'hello:' || ids.sid || ':' || ?1, 'streak:' || ids.sid || ':' || ?1)
+				OR l.ref = 'first:' || ids.sid)), 0)
+		FROM ids LEFT JOIN streams st ON st.id = ids.sid LEFT JOIN stream_watch w ON w.stream_id = ids.sid AND w.user_id = ?1
+		WHERE ids.sid != '' ORDER BY coalesce(st.started_at, 0) DESC, ids.sid DESC LIMIT ?2`, id, n)
 	if err != nil {
 		return nil
 	}
@@ -156,21 +166,22 @@ func (s *Store) Facts(ctx context.Context, id string, now time.Time) map[string]
 		f["followed"] = 1
 		f["follow_days"] = int64(now.Sub(time.Unix(v.FollowedAt, 0)).Hours() / 24)
 	}
-	var earned, given, gives, received sql.NullInt64
+	var earned, given, gives, received, got sql.NullInt64
 	s.db.QueryRowContext(ctx, `SELECT
 		sum(CASE WHEN amount > 0 AND reason NOT IN ('give_in', 'correction') THEN amount END),
 		-sum(CASE WHEN reason = 'give_out' THEN amount END),
 		sum(CASE WHEN reason = 'give_out' THEN 1 END),
-		sum(CASE WHEN reason = 'give_in' THEN 1 END)
-		FROM ledger WHERE user_id = ?`, id).Scan(&earned, &given, &gives, &received)
+		sum(CASE WHEN reason = 'give_in' THEN 1 END),
+		sum(CASE WHEN reason = 'give_in' THEN amount END)
+		FROM ledger WHERE user_id = ?`, id).Scan(&earned, &given, &gives, &received, &got)
 	f["earned"], f["given"], f["gives"], f["received"] = earned.Int64, given.Int64, gives.Int64, received.Int64
+	f["received_tokens"] = got.Int64 // for the own page; achievements count gifts, not Tokens
 	var unlocked int64
 	s.db.QueryRowContext(ctx, `SELECT count(*) FROM unlocks WHERE user_id = ?`, id).Scan(&unlocked)
 	f["unlocked"] = unlocked
-	// streams from before the counter: every stream someone earned in
+	// streams from before the counter, the same set the stream list shows
 	var booked int64
-	s.db.QueryRowContext(ctx, `SELECT count(DISTINCT substr(ref, instr(ref, ':') + 1, instr(substr(ref, instr(ref, ':') + 1), ':') - 1))
-		FROM ledger WHERE user_id = ? AND (ref LIKE 'stream:%' OR ref LIKE 'hello:%')`, id).Scan(&booked)
+	s.db.QueryRowContext(ctx, streamIDs+`SELECT count(*) FROM ids WHERE sid != ''`, id).Scan(&booked)
 	f["streams"] = max(f["streams"], booked)
 	return f
 }
