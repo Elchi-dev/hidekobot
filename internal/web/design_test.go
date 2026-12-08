@@ -251,7 +251,7 @@ func lintCSS(t *testing.T, name, src string) []string {
 }
 
 // buttonClasses are the components a <button> may be.
-var buttonClasses = regexp.MustCompile(`\b(btn|tab|cmd-row|nav-item|switch|chip|copy)\b`)
+var buttonClasses = regexp.MustCompile(`\b(btn|tab|cmd-row|nav-item|switch|chip|copy|sort)\b`)
 
 func TestDesignTemplates(t *testing.T) {
 	reButton := regexp.MustCompile(`<button[^>]*>`)

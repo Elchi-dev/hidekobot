@@ -114,6 +114,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /panel/events", s.panelEvents)
 	m.HandleFunc("GET /panel/api/befehle", s.apiPanelCommands)
 	m.HandleFunc("POST /panel/api/befehle", s.apiSaveCommand)
+	m.HandleFunc("POST /panel/api/befehle-sammel", s.apiBulkCommands)
 	m.HandleFunc("POST /panel/api/befehle/{name}", s.apiSaveCommand)
 	m.HandleFunc("POST /panel/api/befehle/{name}/schalten", s.apiToggleCommand)
 	m.HandleFunc("POST /panel/api/befehle/{name}/loeschen", s.apiDeleteCommand)

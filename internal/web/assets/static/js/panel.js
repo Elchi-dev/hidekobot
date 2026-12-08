@@ -34,147 +34,209 @@ const connect = () => {
 };
 if ('EventSource' in window) connect();
 
-/* ---------- commands ---------- */
+/* ---------- commands: a table with tabs, sorting, quick switches, bulk actions and the editor inside the row ---------- */
 const root = $('#cmdapp');
 if (!root) return;
 const currency = root.dataset.currency || 'Tokens';
-const KINDS = [['info', 'Infos'], ['fun', 'Spaß'], ['tokens', currency], ['mods', 'Mods']];
-const LEVEL = { sub: 'Subs', vip: 'VIPs', mod: 'Mods' };
+const KIND = { info: 'Infos', fun: 'Spaß', tokens: currency, mods: 'Mods' };
+const KORDER = { info: 0, fun: 1, tokens: 2, mods: 3 };
+const LEVEL = { everyone: 'Alle', sub: 'Subs', vip: 'VIPs', mod: 'Mods' };
+const LORDER = { everyone: 0, sub: 1, vip: 2, mod: 3 };
 let cmds = []; try { cmds = JSON.parse($('#cmd-data').textContent) || [] } catch (_) {}
-const table = $('#cmd-table'), q = $('#cmd-q'), kinds = $('#cmd-kinds');
-let filter = 'all', current = null, creating = false, dirty = false;
+const rows = $('#cmd-rows'), q = $('#cmd-q'), kindSel = $('#cmd-kind'), allBox = $('#cmd-all');
+const tplEditor = $('#tpl-editor'), tplTrash = $('#tpl-trash'), tplChev = $('#tpl-chev');
+let tab = 'own', sortKey = 'name', sortDir = 1, openName = null, creating = false, editor = null, dirty = false;
+const picked = new Set();
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e };
-const matches = c => {
-  if (filter === 'own' && c.builtin) return false;
-  if (filter === 'off' && c.enabled) return false;
-  if (!['all', 'own', 'off'].includes(filter) && c.kind !== filter) return false;
-  const s = q.value.trim().toLowerCase().replace(/^!/, '');
-  return !s || [c.name, c.summary, c.response, c.group].some(v => (v || '').toLowerCase().includes(s));
+const iconBtn = (tpl, label, cls) => { const b = el('button', 'btn small icon ghost ' + cls); b.type = 'button'; b.setAttribute('aria-label', label); b.title = label; b.append(tpl.content.cloneNode(true)); return b };
+const visible = () => {
+  const s = q.value.trim().toLowerCase().replace(/^!/, ''), k = kindSel.value;
+  const list = cmds.filter(c => (tab === 'own' ? !c.builtin : c.builtin) && (!k || c.kind === k) &&
+    (!s || [c.name, c.summary, c.response, c.group, ...(c.aliases || [])].some(v => (v || '').toLowerCase().includes(s))));
+  const key = { cooldown: c => c.cooldown, level: c => LORDER[c.level] }[sortKey];
+  return list.sort((a, b) => {
+    let d = sortKey === 'kind' ? (KORDER[a.kind] - KORDER[b.kind]) || (a.group || '').localeCompare(b.group || '') : sortKey === 'name' ? a.name.localeCompare(b.name) : key(a) - key(b);
+    return (d || a.name.localeCompare(b.name)) * sortDir;
+  });
 };
 const counts = () => {
-  const n = { all: cmds.length, own: cmds.filter(c => !c.builtin).length, off: cmds.filter(c => !c.enabled).length };
-  KINDS.forEach(([k]) => { n[k] = cmds.filter(c => c.kind === k).length });
-  $$('.tab', kinds).forEach(t => { $('span', t).textContent = n[t.dataset.k] ?? '' });
+  $('[data-tab=own] span', root).textContent = cmds.filter(c => !c.builtin).length;
+  $('[data-tab=builtin] span', root).textContent = cmds.filter(c => c.builtin).length;
 };
 
 const row = c => {
-  const r = el('div', 'crow' + (c.enabled ? '' : ' off')); r.dataset.name = c.name; r.setAttribute('role', 'listitem');
-  if (current === c.name) r.setAttribute('aria-current', 'true');
-  const sw = el('button', 'switch'); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', c.enabled); sw.setAttribute('aria-label', `!${c.name} ${c.enabled ? 'ausschalten' : 'einschalten'}`);
-  sw.addEventListener('click', () => toggle(c, sw));
-  const main = el('button', 'crow-main'); main.type = 'button';
-  main.append(el('b', '', '!' + c.name), el('span', 'crow-text', c.response));
-  const meta = el('span', 'crow-meta');
-  if (LEVEL[c.level]) meta.append(el('em', 'badge', LEVEL[c.level]));
-  if (!c.builtin) meta.append(el('em', 'badge fill c-violet', 'Eigener'));
-  meta.append(el('i', '', c.cooldown + ' s'));
-  main.append(meta);
-  main.addEventListener('click', () => open(c.name));
-  r.append(sw, main);
+  const r = el('div', 'crow k-' + c.kind + (c.enabled ? '' : ' off') + (openName === c.name ? ' open' : '')); r.setAttribute('role', 'row'); r.dataset.name = c.name;
+  const sel = el('span', 'c-sel'); const box = el('input', 'check'); box.type = 'checkbox'; box.checked = picked.has(c.name); box.setAttribute('aria-label', '!' + c.name + ' auswählen');
+  box.addEventListener('change', () => { box.checked ? picked.add(c.name) : picked.delete(c.name); bulkBar() }); sel.append(box);
+  const on = el('span', 'c-on'); const sw = el('button', 'switch'); sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', c.enabled); sw.setAttribute('aria-label', `!${c.name} ${c.enabled ? 'ausschalten' : 'einschalten'}`);
+  sw.addEventListener('click', () => toggle(c)); on.append(sw);
+  const name = el('span', 'c-name'); name.append(el('b', '', '!' + c.name)); if (c.aliases && c.aliases.length) name.append(el('small', '', 'auch ' + c.aliases.map(a => '!' + a).join(', ')));
+  const resp = el('span', 'c-resp', c.response);
+  const kind = el('span', 'c-kind', KIND[c.kind]); if (c.group) kind.append(el('i', '', '· ' + c.group));
+  const cd = el('span', 'c-cd', `${c.cooldown} s · ${c.userCooldown} s`); cd.title = `Für alle ${c.cooldown} s, pro Person ${c.userCooldown} s`;
+  const lv = el('span', 'c-level', LEVEL[c.level]);
+  const act = el('span', 'c-act');
+  if (!c.builtin) { const del = iconBtn(tplTrash, '!' + c.name + ' löschen', 'c-coral'); del.addEventListener('click', e => { e.stopPropagation(); confirmDelete(del, [c.name]) }); act.append(del) }
+  const ob = iconBtn(tplChev, '!' + c.name + ' bearbeiten', 'c-sky open-btn'); ob.addEventListener('click', e => { e.stopPropagation(); openName === c.name ? close() : open(c.name) }); act.append(ob);
+  r.append(sel, on, name, resp, kind, cd, lv, act);
+  r.addEventListener('click', e => { if (e.target.closest('button, input')) return; openName === c.name ? close() : open(c.name) });
   return r;
 };
+
 const render = () => {
   counts();
-  const keepScroll = table.scrollTop;
-  const frag = document.createDocumentFragment();
-  let shown = 0;
-  KINDS.forEach(([k, label]) => {
-    const list = cmds.filter(c => c.kind === k && matches(c));
-    if (!list.length) return;
-    shown += list.length;
-    const sec = el('section', 'cgroup k-' + k);
-    sec.append(el('h2', '', label));
-    let grp = null;
-    list.forEach(c => {
-      if ((c.group || '') !== grp) { grp = c.group || ''; if (grp) sec.append(el('h3', '', grp)) }
-      sec.append(row(c));
-    });
-    frag.append(sec);
-  });
-  if (!shown) frag.append(el('p', 'cempty', q.value ? 'Kein Befehl passt zur Suche.' : 'Hier ist noch nichts.'));
-  table.replaceChildren(frag); table.scrollTop = keepScroll;
-  const groups = [...new Set(cmds.map(c => c.group).filter(Boolean))].sort();
-  $('#cmd-groups').replaceChildren(...groups.map(g => { const o = el('option'); o.value = g; return o }));
+  const list = visible(), frag = document.createDocumentFragment();
+  if (creating) frag.append(editor);
+  list.forEach(c => { frag.append(row(c)); if (!creating && openName === c.name && editor) frag.append(editor) });
+  if (!list.length && !creating) {
+    const p = el('div', 'cempty', q.value || kindSel.value ? 'Kein Befehl passt dazu.' : tab === 'own' ? 'Noch keine eigenen Befehle.' : 'Keine eingebauten Befehle.');
+    if (tab === 'own' && !q.value && !kindSel.value) { const b = el('button', 'btn primary c-sky', 'Ersten Befehl anlegen'); b.type = 'button'; b.addEventListener('click', () => open(null)); p.append(el('br'), b) }
+    frag.append(p);
+  }
+  rows.replaceChildren(frag);
+  allBox.checked = list.length > 0 && list.every(c => picked.has(c.name));
+  $('#cmd-groups').replaceChildren(...[...new Set(cmds.map(c => c.group).filter(Boolean))].sort().map(g => { const o = el('option'); o.value = g; return o }));
+  bulkBar();
 };
 
-const toggle = async (c, sw) => {
-  const on = !c.enabled; c.enabled = on; sw.setAttribute('aria-checked', on); sw.closest('.crow').classList.toggle('off', !on);
-  try { await api(`/panel/api/befehle/${encodeURIComponent(c.name)}/schalten`, { enabled: on }); counts(); if (current === c.name) $('#ed-on').setAttribute('aria-checked', on) }
+/* quick switch, optimistic */
+const toggle = async c => {
+  const on = !c.enabled; c.enabled = on; render();
+  try { await api(`/panel/api/befehle/${encodeURIComponent(c.name)}/schalten`, { enabled: on }) }
   catch (e) { c.enabled = !on; render(); say(e.message) }
 };
 
-/* editor */
-const edit = $('#cmd-edit'), form = $('#cmd-form'), F = form.elements;
-const onBtn = $('#ed-on'), problem = $('#ed-problem');
-const sample = { user: 'mirai_moon', target: 'anga', tokens: '3.975', currency, rank: '3' };
-const preview = () => {
-  $('#pv-cmd').textContent = '!' + ((F.name.value || '').trim().replace(/^!/, '').toLowerCase() || 'befehl');
-  $('#pv-out').textContent = (F.response.value.trim() || '...').replace(/\{(\w+)\}/g, (m, k) => sample[k] ?? m);
+/* delete asks once more, on the button itself */
+const confirmDelete = (btn, names) => {
+  if (!btn._armed) {
+    btn._armed = true; btn.classList.add('is-hot'); const label = btn.getAttribute('aria-label'); btn.title = 'Nochmal klicken zum Löschen';
+    if (!btn.classList.contains('icon')) { btn._text = btn.textContent; btn.textContent = 'Wirklich löschen?' }
+    btn._t = setTimeout(() => { btn._armed = false; btn.classList.remove('is-hot'); btn.title = label; if (btn._text) btn.textContent = btn._text }, 3000);
+    return;
+  }
+  clearTimeout(btn._t); btn._armed = false;
+  bulk('delete', names);
 };
-const fill = c => {
-  F.name.value = c.name || ''; F.kind.value = c.kind || 'info'; F.group.value = c.group || ''; F.level.value = c.level || 'everyone';
-  F.summary.value = c.summary || ''; F.response.value = c.response || ''; F.cooldown.value = c.cooldown ?? 10;
-  onBtn.setAttribute('aria-checked', c.enabled !== false);
+
+/* bulk */
+const bulkBar = () => {
+  const n = [...picked].filter(x => cmds.some(c => c.name === x)).length;
+  $('#cmd-bulk').hidden = n === 0;
+  $('#bulk-n').textContent = n === 1 ? '1 ausgewählt' : n + ' ausgewählt';
+  $('#bulk-del').hidden = tab === 'builtin';
+};
+const bulk = async (action, names) => {
+  try {
+    await api('/panel/api/befehle-sammel', { action, names });
+    if (action === 'delete') { cmds = cmds.filter(c => !names.includes(c.name)); names.forEach(n => picked.delete(n)); if (names.includes(openName)) close(); say(names.length === 1 ? `!${names[0]} ist gelöscht` : `${names.length} Befehle gelöscht`) }
+    else { cmds.forEach(c => { if (names.includes(c.name) && !(c.builtin && action === 'delete')) c.enabled = action === 'on' }); say(action === 'on' ? 'Angeschaltet' : 'Ausgeschaltet') }
+    render();
+  } catch (e) { say(e.message) }
+};
+$$('[data-bulk]', root).forEach(b => b.addEventListener('click', () => {
+  const names = [...picked].filter(x => cmds.some(c => c.name === x));
+  if (b.dataset.bulk === 'delete') confirmDelete(b, names); else bulk(b.dataset.bulk, names);
+}));
+$('#bulk-clear').addEventListener('click', () => { picked.clear(); render() });
+allBox.addEventListener('change', () => { visible().forEach(c => allBox.checked ? picked.add(c.name) : picked.delete(c.name)); render() });
+
+/* the editor inside the row */
+const sample = { user: 'mirai_moon', target: 'anga', tokens: '3.975', currency, rank: '3', uptime: '2 Stunden 14 Minuten', game: 'Minecraft', followage: '1 Jahr 3 Monate' };
+const makeEditor = c => {
+  const f = tplEditor.content.firstElementChild.cloneNode(true), F = f.elements;
+  let aliases = [...(c.aliases || [])], reply = c.reply || 'say', flags = { enabled: c.enabled !== false, public: !c.hidden };
+  const tagList = $('.tag-list', f), count = $('.count', f);
+  const paint = () => {
+    tagList.replaceChildren(...aliases.map(a => { const t = el('button', 'chip', '!' + a); t.type = 'button'; t.title = 'Alias entfernen'; t.addEventListener('click', () => { aliases = aliases.filter(x => x !== a); dirty = true; paint() }); return t }));
+    $$('[data-reply]', f).forEach(b => b.setAttribute('aria-checked', b.dataset.reply === reply));
+    $$('[data-flag]', f).forEach(b => b.setAttribute('aria-checked', flags[b.dataset.flag]));
+    const n = (F.name.value || '').trim().replace(/^!/, '').toLowerCase() || 'befehl';
+    const text = (F.response.value.trim() || '...').replace(/\{(\w+)\}/g, (m, k) => sample[k] ?? m);
+    $('[data-pv-cmd]', f).textContent = '!' + n; $('[data-pv-cmd2]', f).textContent = '!' + n;
+    $('[data-pv-replyline]', f).hidden = reply !== 'reply';
+    $('[data-pv-out]', f).textContent = (reply === 'mention' ? '@mirai_moon ' : '') + text;
+    const al = $('[data-pv-aliases]', f); al.replaceChildren(...(aliases.length ? aliases.map(a => el('b', '', '!' + a)) : [el('span', '', 'Keine Aliase')]));
+    const len = F.response.value.length; count.textContent = len + '/450'; count.classList.toggle('near', len > 400);
+  };
+  F.name.value = c.name || ''; F.response.value = c.response || ''; F.kind.value = c.kind || 'info'; F.group.value = c.group || '';
+  F.level.value = c.level || 'everyone'; F.cooldown.value = c.cooldown ?? 5; F.userCooldown.value = c.userCooldown ?? 15; F.summary.value = c.summary || '';
   F.name.disabled = !creating; F.kind.disabled = !!c.builtin;
-  $('#ed-delete').hidden = creating || !!c.builtin; $('#ed-builtin').hidden = !c.builtin;
-  $('#ed-title').textContent = creating ? 'Neuer Befehl' : '!' + c.name;
-  $('#ed-save').textContent = creating ? 'Anlegen' : 'Speichern';
-  problem.hidden = true; dirty = false; preview();
+  $('[data-delete]', f).hidden = creating || !!c.builtin; $('[data-builtin]', f).hidden = !c.builtin;
+  $('[data-save]', f).textContent = creating ? 'Anlegen' : 'Speichern';
+  f.addEventListener('input', e => { if (e.target !== F.alias) { dirty = true; paint() } });
+  F.alias.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ',' || e.key === ' ') && F.alias.value.trim()) { e.preventDefault(); const a = F.alias.value.trim().replace(/^!/, '').toLowerCase(); if (!aliases.includes(a)) aliases.push(a); F.alias.value = ''; dirty = true; paint() }
+    else if (e.key === 'Enter') e.preventDefault();
+    else if (e.key === 'Backspace' && !F.alias.value && aliases.length) { aliases.pop(); dirty = true; paint() }
+  });
+  $$('[data-reply]', f).forEach(b => b.addEventListener('click', () => { reply = b.dataset.reply; dirty = true; paint() }));
+  $$('[data-flag]', f).forEach(b => b.addEventListener('click', () => { flags[b.dataset.flag] = !flags[b.dataset.flag]; dirty = true; paint() }));
+  $('[data-cancel]', f).addEventListener('click', close);
+  $('[data-delete]', f).addEventListener('click', e => confirmDelete(e.currentTarget, [openName]));
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (F.alias.value.trim()) { aliases.push(F.alias.value.trim().replace(/^!/, '').toLowerCase()); F.alias.value = '' }
+    const body = { name: F.name.value.trim().replace(/^!/, ''), kind: F.kind.value, group: F.group.value, level: F.level.value, summary: F.summary.value, response: F.response.value,
+      cooldown: +F.cooldown.value || 0, userCooldown: +F.userCooldown.value || 0, aliases, reply, hidden: !flags.public, enabled: flags.enabled };
+    if (!body.summary.trim()) body.summary = body.response.slice(0, 120);
+    const save = $('[data-save]', f), prob = $('[data-problem]', f); save.disabled = true;
+    try {
+      const { command } = await api(creating ? '/panel/api/befehle' : `/panel/api/befehle/${encodeURIComponent(openName)}`, body);
+      const i = cmds.findIndex(x => x.name === command.name); if (i >= 0) cmds[i] = command; else cmds.push(command);
+      say(creating ? `!${command.name} ist angelegt` : 'Gespeichert');
+      dirty = false; creating = false; openName = null; editor = null;
+      if (command.builtin !== (tab === 'builtin')) setTab(command.builtin ? 'builtin' : 'own');
+      render();
+      const r = $(`.crow[data-name="${CSS.escape(command.name)}"]`, rows); if (r) { r.scrollIntoView({ block: 'nearest' }); r.animate([{ background: 'var(--tint-mint)' }, { background: 'transparent' }], { duration: 1200 }) }
+    } catch (err) { prob.textContent = err.message; prob.hidden = false }
+    save.disabled = false;
+  });
+  paint();
+  return f;
 };
 const open = name => {
-  creating = !name; current = name || null;
-  fill(name ? cmds.find(c => c.name === name) || {} : { kind: filter in { info: 1, fun: 1, tokens: 1, mods: 1 } ? filter : 'info', level: 'everyone', cooldown: 10, enabled: true });
-  edit.hidden = false; root.classList.add('editing');
-  $$('.crow', table).forEach(r => r.toggleAttribute('aria-current', r.dataset.name === current));
-  (creating ? F.name : F.response).focus({ preventScroll: true });
+  creating = !name; openName = name || null; dirty = false;
+  const c = name ? cmds.find(x => x.name === name) : { kind: kindSel.value || 'info', level: 'everyone', cooldown: 5, userCooldown: 15, enabled: true, reply: 'say', aliases: [] };
+  if (!c) return;
+  if (creating && tab !== 'own') setTab('own');
+  editor = makeEditor(c); render();
+  const F = editor.elements; (creating ? F.name : F.response).focus({ preventScroll: true });
+  editor.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 };
-const close = () => { edit.hidden = true; root.classList.remove('editing'); current = null; creating = false; $$('.crow[aria-current]', table).forEach(r => r.removeAttribute('aria-current')) };
-$('#ed-close').addEventListener('click', close);
-$('#cmd-new').addEventListener('click', () => open(null));
-form.addEventListener('input', () => { dirty = true; preview() });
-onBtn.addEventListener('click', () => { onBtn.setAttribute('aria-checked', onBtn.getAttribute('aria-checked') !== 'true'); dirty = true });
-$$('[data-var]', form).forEach(b => b.addEventListener('click', () => {
-  const r = F.response, s = r.selectionStart ?? r.value.length, e = r.selectionEnd ?? s;
-  r.setRangeText(b.dataset.var, s, e, 'end'); r.focus(); dirty = true; preview();
-}));
-form.addEventListener('submit', async e => {
-  e.preventDefault();
-  const body = { name: F.name.value, kind: F.kind.value, group: F.group.value, level: F.level.value, summary: F.summary.value, response: F.response.value, cooldown: +F.cooldown.value || 0, enabled: onBtn.getAttribute('aria-checked') === 'true' };
-  const save = $('#ed-save'); save.disabled = true;
-  try {
-    const { command } = await api(creating ? '/panel/api/befehle' : `/panel/api/befehle/${encodeURIComponent(current)}`, body);
-    const i = cmds.findIndex(c => c.name === command.name); if (i >= 0) cmds[i] = command; else cmds.push(command);
-    say(creating ? `!${command.name} ist angelegt` : 'Gespeichert');
-    creating = false; current = command.name; render(); fill(command);
-  } catch (err) { problem.textContent = err.message; problem.hidden = false }
-  save.disabled = false;
-});
-/* delete asks once more, on the button itself */
-let armed = 0;
-$('#ed-delete').addEventListener('click', async ev => {
-  const b = ev.currentTarget;
-  if (!armed) { const t = b.textContent; b.textContent = 'Wirklich löschen?'; armed = setTimeout(() => { armed = 0; b.textContent = t }, 3000); return }
-  clearTimeout(armed); armed = 0; b.textContent = 'Löschen';
-  try { const name = current; await api(`/panel/api/befehle/${encodeURIComponent(name)}/loeschen`, {}); cmds = cmds.filter(c => c.name !== name); close(); render(); say(`!${name} ist gelöscht`) }
-  catch (err) { say(err.message) }
-});
+const close = () => { openName = null; creating = false; editor = null; dirty = false; render() };
 
-/* filters, search, keys */
-$$('.tab', kinds).forEach(t => t.addEventListener('click', () => { filter = t.dataset.k; $$('.tab', kinds).forEach(x => x.setAttribute('aria-pressed', x === t)); render() }));
-q.addEventListener('input', render);
+/* tabs, filters, sorting, variables */
+const setTab = t => { tab = t; $$('.ctabs .tab', root).forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === t)); picked.clear() };
+$$('.ctabs .tab', root).forEach(b => b.addEventListener('click', () => { setTab(b.dataset.tab); openName = null; creating = false; editor = null; render() }));
+q.addEventListener('input', render); kindSel.addEventListener('change', render);
+$$('.sort', root).forEach(b => b.addEventListener('click', () => {
+  sortDir = sortKey === b.dataset.sort ? -sortDir : 1; sortKey = b.dataset.sort;
+  $$('.sort', root).forEach(x => x.toggleAttribute('aria-sort', x === b)); b.setAttribute('aria-sort', sortDir > 0 ? 'ascending' : 'descending'); render();
+}));
+$('.sort[data-sort=name]', root).setAttribute('aria-sort', 'ascending');
+$('#cmd-new').addEventListener('click', () => open(null));
+const varsBtn = $('#cmd-vars'), varsPanel = $('#vars-panel');
+varsBtn.addEventListener('click', () => { varsPanel.hidden = !varsPanel.hidden; varsBtn.setAttribute('aria-expanded', !varsPanel.hidden) });
+$$('[data-var]', varsPanel).forEach(b => b.addEventListener('click', async () => {
+  const ta = editor && editor.elements.response;
+  if (ta) { const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? s; ta.setRangeText(b.dataset.var, s, e, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus() }
+  else { try { await navigator.clipboard.writeText(b.dataset.var); say(b.dataset.var + ' kopiert') } catch (_) {} }
+}));
 addEventListener('keydown', e => {
   if (e.key === '/' && document.activeElement === document.body) { e.preventDefault(); q.focus() }
-  if (e.key === 'Escape' && !edit.hidden) close();
+  if (e.key === 'Escape' && editor && !dirty) close();
 });
 
 /* live: someone else changed something */
 onChange = async () => {
   const { commands } = await api('/panel/api/befehle');
-  cmds = commands; render();
-  if (current) { const c = cmds.find(x => x.name === current); if (!c) close(); else if (!dirty) fill(c) }
+  cmds = commands;
+  if (openName && !cmds.some(c => c.name === openName)) { openName = null; editor = null; dirty = false }
+  else if (openName && !dirty) editor = makeEditor(cmds.find(c => c.name === openName));
+  render();
 };
 render();
 const pick = new URLSearchParams(location.search).get('b');
-if (pick === 'neu') open(null); else if (pick && cmds.some(c => c.name === pick)) open(pick);
+if (pick === 'neu') open(null); else if (pick) { const c = cmds.find(x => x.name === pick); if (c) { setTab(c.builtin ? 'builtin' : 'own'); open(pick) } }
 })();

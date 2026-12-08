@@ -55,6 +55,7 @@ html:not(.js) .btn:hover { --br: 150%; color: var(--on-accent) }
 .btn.icon { width: var(--control); padding: 0 }
 .btn.small { min-height: var(--control-s); padding: 0 var(--s-4); font-size: var(--fs-s); border-radius: var(--r-m) }
 .btn.small.icon { width: var(--control-s); padding: 0 }
+.btn.ghost { background: transparent; box-shadow: none; color: var(--ink-2) }
 .btn.big { min-height: var(--control-l); padding: 0 var(--s-6); font-size: var(--fs-l); border-radius: var(--r-xl) }
 .btn svg { width: 18px; height: 18px; flex: none }
 .btn[disabled] { opacity: .5; cursor: default }

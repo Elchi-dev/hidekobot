@@ -1,0 +1,114 @@
+/* Panel, Befehle: one table like the big bots have it. Tabs for own and built-in commands, a bar with
+   search, category filter, variables and "new", sortable columns, and the editor opening inside the row. */
+.ctabs { display: flex; gap: var(--s-1); margin-bottom: var(--s-4); box-shadow: 0 1px 0 var(--line) }
+.ctabs .tab { min-height: var(--control); border-radius: var(--r-m) var(--r-m) 0 0; font-size: var(--fs-m) }
+.ctabs .tab::before { display: none }
+.ctabs .tab::after { content: ""; position: absolute; left: var(--s-3); right: var(--s-3); bottom: 0; height: 3px; border-radius: var(--r-pill); background: var(--sky); transform: scaleX(0); transition: transform var(--t-med) var(--ease) }
+.ctabs .tab[aria-pressed=true] { background: transparent }
+.ctabs .tab[aria-pressed=true]::after { transform: scaleX(1) }
+.tab span { color: var(--ink-3); font-weight: 700; font-size: var(--fs-xs) }
+
+.cmdbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-bottom: var(--s-3) }
+.grow { flex: 1 1 auto }
+.search { position: relative; flex: 0 1 280px }
+.search .ico { position: absolute; left: var(--s-3); top: 50%; width: 18px; height: 18px; translate: 0 -50%; color: var(--ink-3); pointer-events: none }
+.search .input { padding-left: var(--s-8) }
+.pick { flex: 0 0 auto }
+
+.vars-panel { display: grid; gap: var(--s-3); margin-bottom: var(--s-3); padding: var(--s-4); border-radius: var(--r-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); animation: drop-in var(--t-med) var(--ease) both }
+.vars-panel[hidden] { display: none }
+.vars-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s-2) }
+.vars-grid .chip { justify-content: flex-start; gap: var(--s-3); min-height: var(--control-s); border-radius: var(--r-m); text-align: left; font-weight: 500 }
+.vars-grid code { font-family: var(--font-display); font-size: var(--fs-s); color: var(--violet-ink) }
+@keyframes drop-in { from { opacity: 0; transform: translateY(-8px) } }
+
+.bulk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-l); background: var(--tint-sky); animation: drop-in var(--t-med) var(--ease) both }
+.bulk[hidden] { display: none }
+.bulk b { margin-right: var(--s-2) }
+
+/* the table */
+.ctable { overflow: hidden; border-radius: var(--r-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line) }
+.chead, .crow { display: grid; grid-template-columns: 40px 56px minmax(130px, 1.1fr) minmax(0, 2.4fr) minmax(130px, 1fr) 104px 84px 84px; align-items: center; gap: var(--s-3); padding: 0 var(--s-3) }
+.chead { min-height: 48px; box-shadow: 0 1px 0 var(--line); color: var(--ink-2); font-weight: 700; font-size: var(--fs-s) }
+.sort { display: inline-flex; align-items: center; gap: var(--s-1); padding: 0; border: 0; background: none; color: inherit; font-weight: 700; font-size: var(--fs-s); text-align: left; cursor: pointer }
+.sort::after { content: ""; width: 9px; height: 6px; background: var(--ink-3); clip-path: polygon(0 0, 100% 0, 50% 100%); opacity: 0; transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease) }
+.sort:hover::after { opacity: .5 }
+.sort[aria-sort]::after { opacity: 1 }
+.sort[aria-sort=ascending]::after { transform: scaleY(-1) }
+.crow { min-height: 54px; transition: background-color var(--t-fast) var(--ease) }
+.cbody > .crow:nth-child(even of .crow) { background: var(--zebra) }
+.crow:hover { background: var(--surface-2) }
+.crow.open { background: var(--surface-2) }
+.crow.off .c-name b, .crow.off .c-resp { color: var(--ink-3) }
+.c-name { display: grid; line-height: 1.2; overflow: hidden }
+.c-name b { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-m); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.c-name small { color: var(--ink-3); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.c-resp { color: var(--ink-2); font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.c-kind { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-s); color: var(--ink-2); overflow: hidden; white-space: nowrap }
+.c-kind::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--c) }
+.c-kind i { font-style: normal; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis }
+.c-cd { font-size: var(--fs-s); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap }
+.c-level { font-size: var(--fs-s); color: var(--ink-2) }
+.c-act { display: flex; justify-content: flex-end; gap: var(--s-1) }
+.crow .switch { transform: scale(.86) }
+.iconbtn-row { width: var(--control-s); height: var(--control-s) }
+.crow .open-btn .ico { transition: transform var(--t-med) var(--ease) }
+.crow.open .open-btn .ico { transform: rotate(180deg) }
+.c-sel { display: flex; align-items: center }
+.check { display: block; width: 18px; height: 18px; margin: 0; accent-color: var(--sky); cursor: pointer }
+.k-info { --c: var(--sky) } .k-fun { --c: var(--sakura) } .k-tokens { --c: var(--lemon) } .k-mods { --c: var(--mint) }
+.cempty { padding: var(--s-8) var(--s-6); color: var(--ink-3); text-align: center }
+.cempty .btn { margin-top: var(--s-3) }
+
+/* the editor inside the table */
+.cexp { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s-5); padding: var(--s-5); background: var(--surface-2); box-shadow: 0 -1px 0 var(--line), 0 1px 0 var(--line); animation: drop-in var(--t-med) var(--ease) both }
+.ce-main { display: grid; gap: var(--s-4) }
+.ce-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-3) }
+.ce-row.three { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.cexp .input { background: var(--surface) }
+.prefix { position: relative; display: block }
+.prefix i { position: absolute; left: var(--s-3); top: 50%; translate: 0 -50%; font-family: var(--font-display); font-style: normal; color: var(--ink-3) }
+.prefix .input { padding-left: var(--s-6) }
+.input.mono { font-family: var(--font-display) }
+.input:disabled { opacity: .7 }
+.unit { position: relative; display: block }
+.unit i { position: absolute; right: var(--s-3); top: 50%; translate: 0 -50%; font-style: normal; font-size: var(--fs-s); color: var(--ink-3); pointer-events: none }
+.field .count { float: right; font-style: normal; font-weight: 500; color: var(--ink-3) }
+.field .count.near { color: var(--coral-ink) }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); min-height: var(--control); padding: var(--s-1) var(--s-2); border-radius: var(--r-m); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line) }
+.tags:focus-within { box-shadow: inset 0 0 0 2px var(--violet) }
+.tag-list { display: contents }
+.tag-list .chip { min-height: 28px; gap: var(--s-1); font-family: var(--font-display); font-weight: 400 }
+.tag-list .chip::after { content: "×"; font-family: var(--font-text); color: var(--ink-3) }
+.tag-in { flex: 1 1 100px; min-width: 100px; min-height: 30px; padding: 0 var(--s-1); border: 0; background: transparent; outline: 0 }
+.seg { display: flex; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-m); background: var(--surface) }
+.seg .chip { flex: 1 1 0; justify-content: center; min-height: 34px; box-shadow: none; background: transparent; border-radius: var(--r-s) }
+.seg .chip[aria-checked=true] { background: var(--violet); color: var(--on-accent) }
+.ce-toggles { display: flex; flex-wrap: wrap; gap: var(--s-3) var(--s-6) }
+.tog { display: flex; align-items: center; gap: var(--s-3); font-weight: 700; cursor: pointer }
+.ce-foot { display: flex; align-items: center; gap: var(--s-3) }
+.ce-foot .btn[hidden], [data-problem][hidden], [data-builtin][hidden] { display: none }
+.cexp .flash { margin: 0 }
+.ce-side { display: grid; align-content: start; gap: var(--s-3) }
+.ce-label { color: var(--ink-3); font-weight: 700; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .06em }
+.pv { display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-l); background: var(--surface) }
+.pv .msg.bot { background: var(--surface-2) }
+.pv-reply { margin: 0 0 calc(var(--s-1) * -1) var(--s-3); color: var(--ink-3); font-size: var(--fs-xs) }
+.pv-reply::before { content: "↳ " }
+.pv-aliases { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: 0; color: var(--ink-3); font-size: var(--fs-s) }
+.pv-aliases b { font-family: var(--font-display); font-weight: 400; color: var(--ink) }
+
+@media (max-width: 1240px) {
+  .chead, .crow { grid-template-columns: 36px 52px minmax(120px, 1fr) minmax(0, 2fr) 96px 84px }
+  .chead > :nth-child(5), .crow > .c-kind { display: none }
+  .chead > :nth-child(7), .crow > .c-level { display: none }
+  .cexp { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 760px) {
+  .chead { display: none }
+  .crow { grid-template-columns: 28px 48px minmax(0, 1fr) auto; grid-template-areas: "s o n a" "s o r a"; gap: 0 var(--s-2); padding: var(--s-2) var(--s-3) }
+  .crow > .c-sel { grid-area: s } .crow > .c-on { grid-area: o } .crow > .c-name { grid-area: n } .crow > .c-resp { grid-area: r } .crow > .c-act { grid-area: a }
+  .crow > .c-cd { display: none }
+  .ce-row, .ce-row.three { grid-template-columns: minmax(0, 1fr) }
+  .search { flex: 1 1 100% }
+}

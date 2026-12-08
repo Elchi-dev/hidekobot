@@ -64,6 +64,7 @@
   --sh-1: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -12px rgba(0, 0, 0, .5);
   --sh-2: 0 24px 60px -30px rgba(0, 0, 0, .7);
   --focus: #ffd84d;
+  --zebra: color-mix(in srgb, var(--surface-2) 40%, var(--surface));
   --art-bg: radial-gradient(120% 90% at 50% 0%, #2a2660, #14172f 70%);
   --twitch-ink: #b48cff;
   --tint-mint: color-mix(in srgb, var(--mint) 22%, var(--surface)); --tint-coral: color-mix(in srgb, var(--coral) 24%, var(--surface)); --tint-sky: color-mix(in srgb, var(--sky) 20%, var(--surface));
@@ -88,6 +89,7 @@
   --sh-1: 0 1px 2px rgba(60, 40, 80, .12), 0 8px 24px -12px rgba(60, 40, 80, .25);
   --sh-2: 0 24px 60px -30px rgba(60, 40, 80, .45);
   --focus: #6447d6;
+  --zebra: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
   --art-bg: radial-gradient(120% 90% at 50% 0%, #fbe3d8, #f2e9dc 70%);
   --twitch-ink: #7c3aed;
   --tint-mint: color-mix(in srgb, var(--mint) 30%, var(--surface)); --tint-coral: color-mix(in srgb, var(--coral) 24%, var(--surface)); --tint-sky: color-mix(in srgb, var(--sky) 26%, var(--surface));

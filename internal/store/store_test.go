@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -140,6 +141,18 @@ func TestCommandsCRUD(t *testing.T) {
 	}
 	if err := s.SaveCommand(ctx, c, true); err == nil || err.Error() != "Diesen Befehl gibt es schon." {
 		t.Fatalf("duplicate: %v", err)
+	}
+	c.Aliases = []string{"!Discord", "server", "discord"}
+	c.UserCooldown, c.Reply = 30, "reply"
+	if err := s.SaveCommand(ctx, c, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Command(ctx, "dc"); len(got.Aliases) != 2 || got.Aliases[0] != "discord" || got.Reply != "reply" || got.UserCooldown != 30 {
+		t.Fatalf("aliases: %+v", got)
+	}
+	taken := Command{Name: "server2", Kind: "info", Summary: "x", Response: "y", Level: "everyone", Aliases: []string{"discord"}}
+	if err := s.SaveCommand(ctx, taken, true); err == nil || !strings.Contains(err.Error(), "gehört schon zu !dc") {
+		t.Fatalf("alias conflict: %v", err)
 	}
 	bad := Command{Name: "a b", Kind: "info", Summary: "x", Response: "y", Level: "everyone"}
 	if err := s.SaveCommand(ctx, bad, true); err == nil {

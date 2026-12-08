@@ -452,6 +452,21 @@ func TestLeaderboardAPIAndStream(t *testing.T) {
 	t.Fatal("stream ended before the update")
 }
 
+func TestPanelPagesRenderCompletely(t *testing.T) {
+	e := newEnv(t)
+	c := e.client()
+	e.signIn(c, "/auth/login", "elchi")
+	for _, path := range []string{"/panel", "/panel/befehle", "/panel/verbindungen", "/panel/zugriff", "/panel/einrichtung", "/verbinden", "/", "/befehle", "/rangliste"} {
+		res, err := c.Get(e.srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b := body(res); res.StatusCode != 200 || !strings.HasSuffix(strings.TrimSpace(b), "</html>") {
+			t.Errorf("%s: %d, page cut off (template error?)", path, res.StatusCode)
+		}
+	}
+}
+
 func TestHealth(t *testing.T) {
 	e := newEnv(t)
 	res, _ := http.Get(e.srv.URL + "/healthz")

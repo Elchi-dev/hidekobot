@@ -1,57 +1,106 @@
-{{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}">{{end}}
+{{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}"><link rel="stylesheet" href="/static/css/commands.css?v={{.Version}}">{{end}}
 {{define "body"}}
 {{template "shell-start" .}}
 {{with .Data.Body}}
-<header class="ph row"><div><h1>Befehle</h1><p>Klick auf einen Befehl zum Bearbeiten, der Schalter macht ihn sofort an oder aus.</p></div><button class="btn primary c-sky" type="button" id="cmd-new">{{template "icon-plus"}}Neuer Befehl</button></header>
+<header class="ph"><h1>Befehle</h1><p>Was HidekoBot in Kazus Chat auf welchen Befehl antwortet.</p></header>
 <div class="cmdapp" id="cmdapp" data-currency="{{.Currency}}">
+  <div class="ctabs" role="tablist" aria-label="Art">
+    <button class="tab" type="button" role="tab" data-tab="own" aria-pressed="true">Eigene Befehle <span></span></button>
+    <button class="tab" type="button" role="tab" data-tab="builtin" aria-pressed="false">Eingebaute Befehle <span></span></button>
+  </div>
+
   <div class="cmdbar">
     <label class="search">{{template "icon-search"}}<input class="input" type="search" id="cmd-q" placeholder="Suchen" autocomplete="off" spellcheck="false" aria-label="Befehle suchen"></label>
-    <div class="tabs" id="cmd-kinds" role="group" aria-label="Kategorie">
-      <button class="tab" type="button" data-k="all" aria-pressed="true">Alle <span></span></button>
-      <button class="tab c-sky" type="button" data-k="info" aria-pressed="false">Infos <span></span></button>
-      <button class="tab c-sakura" type="button" data-k="fun" aria-pressed="false">Spaß <span></span></button>
-      <button class="tab c-lemon" type="button" data-k="tokens" aria-pressed="false">{{.Currency}} <span></span></button>
-      <button class="tab c-mint" type="button" data-k="mods" aria-pressed="false">Mods <span></span></button>
-      <button class="tab c-violet" type="button" data-k="own" aria-pressed="false">Eigene <span></span></button>
-      <button class="tab c-coral" type="button" data-k="off" aria-pressed="false">Aus <span></span></button>
-    </div>
+    <label class="pick"><span class="sr">Kategorie</span><select class="input" id="cmd-kind"><option value="">Alle Kategorien</option><option value="info">Infos</option><option value="fun">Spaß</option><option value="tokens">{{.Currency}}</option><option value="mods">Mods</option></select></label>
+    <span class="grow"></span>
+    <button class="btn c-violet" type="button" id="cmd-vars" aria-expanded="false" aria-controls="vars-panel">{{template "icon-braces"}}Variablen</button>
+    <button class="btn primary c-sky" type="button" id="cmd-new">{{template "icon-plus"}}Neuer Befehl</button>
   </div>
-  <div class="cmdsplit">
-    <div class="cmdtable" id="cmd-table" aria-live="polite"></div>
 
-    <aside class="cmdedit" id="cmd-edit" hidden aria-label="Befehl bearbeiten">
-      <div class="ed-head"><h2 id="ed-title">Befehl</h2><button class="btn small icon c-coral" type="button" id="ed-close" aria-label="Schließen">{{template "icon-x"}}</button></div>
-      <section class="preview" aria-label="Vorschau">
-        <p class="msg"><b class="c-sakura">mirai_moon</b>: <span id="pv-cmd"></span></p>
-        <p class="msg bot">{{template "botbadge"}}<b class="c-violet">HidekoBot</b>: <span id="pv-out"></span></p>
-      </section>
-      <form class="form" id="cmd-form" novalidate>
-        <div class="form-row">
-          <label class="field"><span>Befehl</span><input class="input mono" name="name" placeholder="dc" maxlength="33" autocomplete="off" spellcheck="false"></label>
-          <label class="field"><span>Kategorie</span><select class="input" name="kind"><option value="info">Infos</option><option value="fun">Spaß</option><option value="tokens">{{.Currency}}</option><option value="mods">Mods</option></select></label>
-        </div>
-        <div class="form-row">
-          <label class="field"><span>Gruppe</span><input class="input" name="group" list="cmd-groups" placeholder="z. B. Links" maxlength="32" autocomplete="off"></label>
-          <label class="field"><span>Wer darf</span><select class="input" name="level"><option value="everyone">Alle</option><option value="sub">Subs</option><option value="vip">VIPs</option><option value="mod">Mods</option></select></label>
-        </div>
-        <datalist id="cmd-groups"></datalist>
-        <label class="field"><span>Beschreibung</span><input class="input" name="summary" placeholder="Link zu Kazus Discord" maxlength="120"></label>
-        <label class="field"><span>Antwort</span><textarea class="input" name="response" maxlength="450" placeholder="Kazus Discord: discord.gg/..."></textarea></label>
-        <div class="vars" aria-label="Platzhalter"><button class="chip" type="button" data-var="{user}">{user}</button><button class="chip" type="button" data-var="{target}">{target}</button><button class="chip" type="button" data-var="{tokens}">{tokens}</button><button class="chip" type="button" data-var="{currency}">{currency}</button></div>
-        <div class="form-row">
-          <label class="field"><span>Cooldown</span><span class="unit"><input class="input" type="number" name="cooldown" min="0" max="3600"><i>Sek.</i></span></label>
-          <div class="field"><span>Aktiv</span><button class="switch" type="button" role="switch" aria-checked="true" id="ed-on" aria-label="Aktiv"></button></div>
-        </div>
-        <p class="flash bad" id="ed-problem" hidden></p>
-        <div class="form-foot">
-          <button class="btn c-coral" type="button" id="ed-delete">Löschen</button>
-          <button class="btn primary c-mint" type="submit" id="ed-save">Speichern</button>
-        </div>
-        <p class="hint" id="ed-builtin" hidden>Eingebauter Befehl: Name und Kategorie bleiben fest.</p>
-      </form>
-    </aside>
+  <section class="vars-panel" id="vars-panel" hidden aria-label="Variablen">
+    <p class="hint">Klick auf eine Variable, um sie in die Antwort einzufügen.</p>
+    <div class="vars-grid">
+      <button class="chip" type="button" data-var="{user}"><code>{user}</code>Name der Person, die den Befehl schreibt</button>
+      <button class="chip" type="button" data-var="{target}"><code>{target}</code>Erstes Wort nach dem Befehl, ohne @</button>
+      <button class="chip" type="button" data-var="{tokens}"><code>{tokens}</code>{{.Currency}} der Person</button>
+      <button class="chip" type="button" data-var="{rank}"><code>{rank}</code>Platz in der Rangliste</button>
+      <button class="chip" type="button" data-var="{currency}"><code>{currency}</code>Name der Währung ({{.Currency}})</button>
+      <button class="chip" type="button" data-var="{uptime}"><code>{uptime}</code>Wie lange Kazu schon live ist</button>
+      <button class="chip" type="button" data-var="{game}"><code>{game}</code>Aktuelle Kategorie auf Twitch</button>
+      <button class="chip" type="button" data-var="{followage}"><code>{followage}</code>Wie lange die Person folgt</button>
+    </div>
+  </section>
+
+  <div class="bulk" id="cmd-bulk" hidden>
+    <b id="bulk-n"></b>
+    <button class="btn small c-mint" type="button" data-bulk="on">Anschalten</button>
+    <button class="btn small c-lemon" type="button" data-bulk="off">Ausschalten</button>
+    <button class="btn small c-coral" type="button" data-bulk="delete" id="bulk-del">Löschen</button>
+    <span class="grow"></span>
+    <button class="btn small c-sky" type="button" id="bulk-clear">Auswahl aufheben</button>
+  </div>
+
+  <div class="ctable" id="cmd-table" role="table" aria-label="Befehle">
+    <div class="chead" role="row">
+      <span class="c-sel" role="columnheader"><input type="checkbox" class="check" id="cmd-all" aria-label="Alle auswählen"></span>
+      <span class="c-on" role="columnheader"><span class="sr">Aktiv</span></span>
+      <button class="sort" type="button" data-sort="name" role="columnheader">Befehl</button>
+      <span class="c-resp" role="columnheader">Antwort</span>
+      <button class="sort" type="button" data-sort="kind" role="columnheader">Kategorie</button>
+      <button class="sort c-cd" type="button" data-sort="cooldown" role="columnheader">Cooldown</button>
+      <button class="sort" type="button" data-sort="level" role="columnheader">Wer darf</button>
+      <span class="c-act" role="columnheader"><span class="sr">Aktionen</span></span>
+    </div>
+    <div class="cbody" id="cmd-rows"></div>
   </div>
 </div>
+
+<template id="tpl-editor">
+  <form class="cexp" novalidate>
+    <div class="ce-main">
+      <div class="ce-row">
+        <label class="field"><span>Befehl</span><span class="prefix"><i>!</i><input class="input mono" name="name" placeholder="dc" maxlength="33" autocomplete="off" spellcheck="false"></span></label>
+        <div class="field"><span>Aliase</span><div class="tags"><span class="tag-list"></span><input class="tag-in" name="alias" placeholder="Alias und Enter" maxlength="33" autocomplete="off" spellcheck="false"></div></div>
+      </div>
+      <label class="field"><span>Antwort <i class="count"></i></span><textarea class="input" name="response" maxlength="450" placeholder="Kazus Discord: discord.gg/..."></textarea></label>
+      <div class="ce-row three">
+        <label class="field"><span>Kategorie</span><select class="input" name="kind"><option value="info">Infos</option><option value="fun">Spaß</option><option value="tokens">{{.Currency}}</option><option value="mods">Mods</option></select></label>
+        <label class="field"><span>Gruppe</span><input class="input" name="group" list="cmd-groups" placeholder="z. B. Links" maxlength="32" autocomplete="off"></label>
+        <label class="field"><span>Wer darf</span><select class="input" name="level"><option value="everyone">Alle</option><option value="sub">Subs</option><option value="vip">VIPs</option><option value="mod">Mods</option></select></label>
+      </div>
+      <div class="ce-row three">
+        <label class="field"><span>Cooldown für alle</span><span class="unit"><input class="input" type="number" name="cooldown" min="0" max="3600"><i>Sek.</i></span></label>
+        <label class="field"><span>Cooldown pro Person</span><span class="unit"><input class="input" type="number" name="userCooldown" min="0" max="86400"><i>Sek.</i></span></label>
+        <div class="field"><span>Antwortart</span><div class="seg" role="radiogroup" aria-label="Antwortart"><button type="button" class="chip" role="radio" data-reply="say">Sagen</button><button type="button" class="chip" role="radio" data-reply="reply">Antworten</button><button type="button" class="chip" role="radio" data-reply="mention">Erwähnen</button></div></div>
+      </div>
+      <label class="field"><span>Beschreibung für die öffentliche Liste</span><input class="input" name="summary" placeholder="Link zu Kazus Discord" maxlength="120"></label>
+      <div class="ce-toggles">
+        <label class="tog"><button class="switch" type="button" role="switch" data-flag="enabled" aria-label="Aktiv"></button>Aktiv</label>
+        <label class="tog"><button class="switch" type="button" role="switch" data-flag="public" aria-label="Auf der öffentlichen Liste zeigen"></button>Auf der öffentlichen Liste zeigen</label>
+      </div>
+      <p class="flash bad" data-problem hidden></p>
+      <p class="hint" data-builtin hidden>Eingebauter Befehl: Name und Kategorie bleiben fest.</p>
+      <div class="ce-foot">
+        <button class="btn c-coral" type="button" data-delete>Löschen</button>
+        <span class="grow"></span>
+        <button class="btn c-sky" type="button" data-cancel>Abbrechen</button>
+        <button class="btn primary c-mint" type="submit" data-save>Speichern</button>
+      </div>
+    </div>
+    <aside class="ce-side" aria-label="Vorschau">
+      <span class="ce-label">So sieht es im Chat aus</span>
+      <div class="pv">
+        <p class="msg"><b class="c-sakura">mirai_moon</b>: <span data-pv-cmd></span></p>
+        <p class="pv-reply" data-pv-replyline hidden>Antwort an @mirai_moon: <span data-pv-cmd2></span></p>
+        <p class="msg bot">{{template "botbadge"}}<b class="c-violet">HidekoBot</b>: <span data-pv-out></span></p>
+      </div>
+      <span class="ce-label">Auch auslösbar mit</span>
+      <p class="pv-aliases" data-pv-aliases></p>
+    </aside>
+  </form>
+</template>
+<datalist id="cmd-groups"></datalist>
+<template id="tpl-trash">{{template "icon-trash"}}</template><template id="tpl-chev">{{template "icon-chev"}}</template>
 <script type="application/json" id="cmd-data">{{json .Commands}}</script>
 {{end}}
 {{template "shell-end" .}}

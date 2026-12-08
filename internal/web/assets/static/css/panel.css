@@ -81,63 +81,12 @@
 .people li { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-l); background: var(--surface-2) }
 .people li.muted { color: var(--ink-3); font-size: var(--fs-s); padding: var(--s-3) var(--s-4) }
 
-/* commands: a dense list grouped by category and group, the editor beside it */
-.cmdbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-bottom: var(--s-3) }
-.search { position: relative; flex: 0 1 260px }
-.search .ico { position: absolute; left: var(--s-3); top: 50%; width: 18px; height: 18px; translate: 0 -50%; color: var(--ink-3); pointer-events: none }
-.search .input { padding-left: var(--s-8) }
-.cmdbar .tabs { flex: 1 1 auto }
-.tab span { color: var(--ink-3); font-weight: 700; font-size: var(--fs-xs) }
-.cmdsplit { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); align-items: start }
-.cmdapp.editing .cmdsplit { grid-template-columns: minmax(0, 1fr) 400px }
-.cmdtable { display: grid; gap: var(--s-3) }
-.cgroup { padding: var(--s-2); border-radius: var(--r-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line) }
-.cgroup h2 { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3) var(--s-1); font-family: var(--font-text); font-weight: 900; font-size: var(--fs-s) }
-.cgroup h2::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c) }
-.cgroup h3 { padding: var(--s-2) var(--s-3) var(--s-1); font-family: var(--font-text); font-weight: 700; font-size: var(--fs-xs); color: var(--ink-3); text-transform: uppercase; letter-spacing: .06em }
-.k-info { --c: var(--sky) } .k-fun { --c: var(--sakura) } .k-tokens { --c: var(--lemon) } .k-mods { --c: var(--mint) }
-.crow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s-3); padding: 0 var(--s-2) 0 var(--s-3); border-radius: var(--r-m); transition: background-color var(--t-fast) var(--ease) }
-.crow:hover { background: var(--surface-2) }
-.crow[aria-current] { background: var(--tint-sky) }
-.crow .switch { transform: scale(.82) }
-.crow-main { display: grid; grid-template-columns: minmax(110px, 160px) minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer }
-.crow-main b { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-m); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.crow-text { color: var(--ink-2); font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.crow-meta { display: flex; align-items: center; gap: var(--s-2) }
-.crow-meta em { font-style: normal }
-.crow-meta i { min-width: 3.2em; font-style: normal; font-size: var(--fs-xs); color: var(--ink-3); text-align: right }
-.crow.off b, .crow.off .crow-text { color: var(--ink-3) }
-.cempty { padding: var(--s-6); color: var(--ink-3); text-align: center }
-
-.cmdedit { position: sticky; top: var(--s-5); display: grid; gap: var(--s-4); max-height: calc(100svh - var(--s-8)); overflow: auto; padding: var(--s-5); border-radius: var(--r-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line), var(--sh-2); animation: slidein var(--t-med) var(--ease) both }
-.cmdedit[hidden] { display: none }
-@keyframes slidein { from { opacity: 0; transform: translateX(24px) } }
-.ed-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3) }
-.ed-head h2 { font-size: var(--fs-xl) }
-.preview { display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-l); background: var(--surface-2) }
-.preview .msg.bot { background: var(--surface) }
-.form { display: grid; gap: var(--s-3) }
-.form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-3) }
-.input.mono { font-family: var(--font-display) }
-.unit { position: relative; display: block }
-.unit i { position: absolute; right: var(--s-3); top: 50%; translate: 0 -50%; font-style: normal; font-size: var(--fs-s); color: var(--ink-3); pointer-events: none }
-.vars { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) }
-.form-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-3); padding-top: var(--s-1) }
-.form-foot .btn[hidden] { display: none }
-.form .flash { margin: 0 }
-
 /* access */
 .count { color: var(--ink-3); font-family: var(--font-text); font-weight: 700; font-size: var(--fs-m) }
 .people .who { display: grid; margin-right: auto; line-height: 1.25 }
 .people .who small { color: var(--ink-3); font-size: var(--fs-xs) }
 
-@media (max-width: 1180px) {
-  .cmdapp.editing .cmdsplit { grid-template-columns: minmax(0, 1fr) }
-  .cmdedit { position: fixed; z-index: var(--z-over); inset: auto 0 0; top: auto; max-height: 86svh; border-radius: var(--r-2xl) var(--r-2xl) 0 0; animation-name: sheet }
-}
-@keyframes sheet { from { transform: translateY(40px); opacity: 0 } }
 @media (max-width: 1080px) { .callout { grid-template-columns: minmax(0, 1fr) } .callout-img { min-height: 160px; max-height: 220px } }
-@media (max-width: 640px) { .crow-main { grid-template-columns: minmax(0, 1fr) auto } .crow-text { display: none } .search { flex: 1 1 100% } }
 @media (max-width: 860px) {
   .app { grid-template-columns: minmax(0, 1fr) }
   .side { position: sticky; z-index: 5; height: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-3); padding: var(--s-3) var(--s-3) var(--s-2) }
@@ -154,5 +103,4 @@
   .conn-a { grid-column: 1 / -1 }
   .tiles { grid-template-columns: minmax(0, 1fr) }
   .tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-  .form-row { grid-template-columns: minmax(0, 1fr) }
 }

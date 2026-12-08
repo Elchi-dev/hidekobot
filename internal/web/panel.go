@@ -327,6 +327,41 @@ func (s *Server) apiDeleteCommand(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"deleted": true})
 }
 
+// apiBulkCommands switches several commands on or off, or deletes them (built-in ones only switch).
+func (s *Server) apiBulkCommands(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.apiAuth(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Names  []string `json:"names"`
+		Action string   `json:"action"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&body); err != nil || len(body.Names) > 500 {
+		writeJSON(w, 400, map[string]string{"problem": "Das hat nicht geklappt."})
+		return
+	}
+	done := 0
+	for _, n := range body.Names {
+		var err error
+		switch body.Action {
+		case "on", "off":
+			err = s.st.SetCommandEnabled(r.Context(), n, body.Action == "on")
+		case "delete":
+			err = s.st.DeleteCommand(r.Context(), n)
+		default:
+			writeJSON(w, 400, map[string]string{"problem": "Unbekannte Aktion."})
+			return
+		}
+		if err == nil {
+			done++
+		}
+	}
+	s.st.Audit(r.Context(), u.ID, "command bulk "+body.Action, strings.Join(body.Names, " "))
+	s.panel.Notify()
+	writeJSON(w, 200, map[string]int{"done": done})
+}
+
 // panelEvents tells an open panel when something it shows changed, and ends when access ends.
 func (s *Server) panelEvents(w http.ResponseWriter, r *http.Request) {
 	u, _, _ := s.current(r)

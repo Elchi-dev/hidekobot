@@ -319,22 +319,43 @@ func (s *Store) DeleteToken(ctx context.Context, kind string) error {
 /* ---------- public data ---------- */
 
 type Command struct {
-	Name     string `json:"name"`
-	Kind     string `json:"kind"`
-	Group    string `json:"group"`
-	Summary  string `json:"summary"`
-	Response string `json:"response"`
-	Example  string `json:"-"`
-	Level    string `json:"level"`
-	Cooldown int    `json:"cooldown"`
-	Builtin  bool   `json:"builtin"`
-	Enabled  bool   `json:"enabled"`
+	Name         string   `json:"name"`
+	Kind         string   `json:"kind"`
+	Group        string   `json:"group"`
+	Summary      string   `json:"summary"`
+	Response     string   `json:"response"`
+	Example      string   `json:"-"`
+	Level        string   `json:"level"`
+	Cooldown     int      `json:"cooldown"`
+	UserCooldown int      `json:"userCooldown"`
+	Aliases      []string `json:"aliases"`
+	Reply        string   `json:"reply"`
+	Hidden       bool     `json:"hidden"`
+	Builtin      bool     `json:"builtin"`
+	Enabled      bool     `json:"enabled"`
+}
+
+const commandCols = `name, kind, grp, summary, response, example, level, cooldown_s, user_cooldown_s, aliases, reply, hidden, builtin, enabled`
+
+type scanner interface{ Scan(...any) error }
+
+func scanCommand(r scanner) (Command, error) {
+	var c Command
+	var aliases string
+	err := r.Scan(&c.Name, &c.Kind, &c.Group, &c.Summary, &c.Response, &c.Example, &c.Level, &c.Cooldown, &c.UserCooldown, &aliases, &c.Reply, &c.Hidden, &c.Builtin, &c.Enabled)
+	c.Aliases = []string{}
+	for _, a := range strings.Split(aliases, ",") {
+		if a != "" {
+			c.Aliases = append(c.Aliases, a)
+		}
+	}
+	return c, err
 }
 
 func (s *Store) Commands(ctx context.Context, onlyEnabled bool) ([]Command, error) {
-	q := `SELECT name, kind, grp, summary, response, example, level, cooldown_s, builtin, enabled FROM commands`
+	q := `SELECT ` + commandCols + ` FROM commands`
 	if onlyEnabled {
-		q += ` WHERE enabled = 1`
+		q += ` WHERE enabled = 1 AND hidden = 0`
 	}
 	q += ` ORDER BY CASE kind WHEN 'info' THEN 0 WHEN 'fun' THEN 1 WHEN 'tokens' THEN 2 ELSE 3 END, grp, name`
 	rows, err := s.db.QueryContext(ctx, q)
@@ -344,8 +365,8 @@ func (s *Store) Commands(ctx context.Context, onlyEnabled bool) ([]Command, erro
 	defer rows.Close()
 	var out []Command
 	for rows.Next() {
-		var c Command
-		if err := rows.Scan(&c.Name, &c.Kind, &c.Group, &c.Summary, &c.Response, &c.Example, &c.Level, &c.Cooldown, &c.Builtin, &c.Enabled); err != nil {
+		c, err := scanCommand(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -355,9 +376,7 @@ func (s *Store) Commands(ctx context.Context, onlyEnabled bool) ([]Command, erro
 
 // Command returns one command by name.
 func (s *Store) Command(ctx context.Context, name string) (Command, error) {
-	var c Command
-	err := s.db.QueryRowContext(ctx, `SELECT name, kind, grp, summary, response, example, level, cooldown_s, builtin, enabled FROM commands WHERE name = ?`, name).
-		Scan(&c.Name, &c.Kind, &c.Group, &c.Summary, &c.Response, &c.Example, &c.Level, &c.Cooldown, &c.Builtin, &c.Enabled)
+	c, err := scanCommand(s.db.QueryRowContext(ctx, `SELECT `+commandCols+` FROM commands WHERE name = ?`, name))
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrNotFound
 	}
@@ -386,7 +405,34 @@ func ValidateCommand(c *Command) error {
 		return ErrInvalid{"Die Gruppe darf höchstens 32 Zeichen haben."}
 	case c.Cooldown < 0 || c.Cooldown > 3600:
 		return ErrInvalid{"Der Cooldown liegt zwischen 0 und 3600 Sekunden."}
+	case c.UserCooldown < 0 || c.UserCooldown > 86400:
+		return ErrInvalid{"Der Cooldown pro Person liegt zwischen 0 und 86400 Sekunden."}
 	}
+	if c.Reply == "" {
+		c.Reply = "say"
+	}
+	switch c.Reply {
+	case "say", "reply", "mention":
+	default:
+		return ErrInvalid{"Unbekannte Antwortart."}
+	}
+	seen := map[string]bool{c.Name: true}
+	clean := []string{}
+	for _, a := range c.Aliases {
+		a = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(a)), "!")
+		if a == "" || seen[a] {
+			continue
+		}
+		if !reCommandName.MatchString(a) {
+			return ErrInvalid{"Ein Alias darf nur a bis z, 0 bis 9 und _ enthalten."}
+		}
+		seen[a] = true
+		clean = append(clean, a)
+	}
+	if len(clean) > 10 {
+		return ErrInvalid{"Höchstens 10 Aliase."}
+	}
+	c.Aliases = clean
 	switch c.Kind {
 	case "info", "fun", "tokens", "mods":
 	default:
@@ -405,22 +451,53 @@ func (s *Store) SaveCommand(ctx context.Context, c Command, create bool) error {
 	if err := ValidateCommand(&c); err != nil {
 		return err
 	}
+	if err := s.checkTriggers(ctx, c); err != nil {
+		return err
+	}
 	now := time.Now().Unix()
+	aliases := strings.Join(c.Aliases, ",")
 	if create {
-		_, err := s.db.ExecContext(ctx, `INSERT INTO commands (name, kind, grp, summary, response, example, level, cooldown_s, builtin, enabled, sort, updated_at)
-			VALUES (?, ?, ?, ?, ?, '', ?, ?, 0, ?, (SELECT coalesce(max(sort), 0) + 1 FROM commands), ?)`, c.Name, c.Kind, c.Group, c.Summary, c.Response, c.Level, c.Cooldown, c.Enabled, now)
+		_, err := s.db.ExecContext(ctx, `INSERT INTO commands (name, kind, grp, summary, response, example, level, cooldown_s, user_cooldown_s, aliases, reply, hidden, builtin, enabled, sort, updated_at)
+			VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, 0, ?, (SELECT coalesce(max(sort), 0) + 1 FROM commands), ?)`,
+			c.Name, c.Kind, c.Group, c.Summary, c.Response, c.Level, c.Cooldown, c.UserCooldown, aliases, c.Reply, c.Hidden, c.Enabled, now)
 		if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 			return ErrInvalid{"Diesen Befehl gibt es schon."}
 		}
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE commands SET kind = CASE builtin WHEN 1 THEN kind ELSE ? END, grp = ?, summary = ?, response = ?, level = ?, cooldown_s = ?, enabled = ?, updated_at = ? WHERE name = ?`,
-		c.Kind, c.Group, c.Summary, c.Response, c.Level, c.Cooldown, c.Enabled, now, c.Name)
+	res, err := s.db.ExecContext(ctx, `UPDATE commands SET kind = CASE builtin WHEN 1 THEN kind ELSE ? END, grp = ?, summary = ?, response = ?, level = ?, cooldown_s = ?,
+		user_cooldown_s = ?, aliases = ?, reply = ?, hidden = ?, enabled = ?, updated_at = ? WHERE name = ?`,
+		c.Kind, c.Group, c.Summary, c.Response, c.Level, c.Cooldown, c.UserCooldown, aliases, c.Reply, c.Hidden, c.Enabled, now, c.Name)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
+	}
+	return nil
+}
+
+// checkTriggers refuses a name or alias that another command already answers to.
+func (s *Store) checkTriggers(ctx context.Context, c Command) error {
+	all, err := s.Commands(ctx, false)
+	if err != nil {
+		return err
+	}
+	mine := append([]string{c.Name}, c.Aliases...)
+	for _, o := range all {
+		if o.Name == c.Name {
+			continue
+		}
+		for _, t := range append([]string{o.Name}, o.Aliases...) {
+			for _, m := range mine {
+				if t == m {
+					if m == c.Name && t == o.Name {
+						return ErrInvalid{"Diesen Befehl gibt es schon."}
+					}
+					return ErrInvalid{"!" + m + " gehört schon zu !" + o.Name + "."}
+				}
+			}
+		}
 	}
 	return nil
 }
