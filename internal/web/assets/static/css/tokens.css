@@ -1,0 +1,99 @@
+/* Design tokens. The only file that may hold raw colours, sizes, radii and durations.
+   Everything else uses these variables; internal/web/design_test.go enforces it. */
+@font-face { font-family: "Mochiy"; src: url("../fonts/mochiy-latin.woff2") format("woff2"); font-display: swap }
+@font-face { font-family: "Mochiy"; src: url("../fonts/mochiy-jp.woff2") format("woff2"); unicode-range: U+3000-30FF, U+4E00-9FFF; font-display: swap }
+@font-face { font-family: "Zen Maru"; src: url("../fonts/zenmaru-500.woff2") format("woff2"); font-weight: 500; font-display: swap }
+@font-face { font-family: "Zen Maru"; src: url("../fonts/zenmaru-700.woff2") format("woff2"); font-weight: 700; font-display: swap }
+@font-face { font-family: "Zen Maru"; src: url("../fonts/zenmaru-900.woff2") format("woff2"); font-weight: 900; font-display: swap }
+
+:root {
+  /* type */
+  --font-display: "Mochiy", "Zen Maru", system-ui, sans-serif;
+  --font-text: "Zen Maru", system-ui, sans-serif;
+  --font-system: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-xs: 12.5px; --fs-s: 14px; --fs-m: 16px; --fs-l: 18px; --fs-xl: 22px; --fs-2xl: 28px; --fs-3xl: 36px;
+  --fs-title: clamp(40px, 7vw, 84px);
+  --fs-hero: clamp(54px, 10vw, 150px);
+  --fs-kana: clamp(15px, 1.9vw, 26px);
+  --fs-rank: clamp(46px, 6vw, 78px);
+  --lh: 1.6; --lh-tight: 1.15;
+
+  /* space */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-7: 32px; --s-8: 40px; --s-9: 56px; --s-10: 80px;
+
+  /* shape */
+  --r-s: 8px; --r-m: 12px; --r-l: 16px; --r-xl: 24px; --r-2xl: 32px; --r-pill: 999px;
+  --control: 44px;
+
+  /* motion */
+  --t-fast: 160ms; --t-med: 320ms; --t-slow: 600ms; --t-xslow: 900ms;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --spring: cubic-bezier(.3, 1.25, .4, 1);
+
+  /* accents: fills. Text in an accent colour always uses the -ink variant. */
+  --sakura: #ff7eb6; --orange: #ff9f45; --lemon: #ffd84d; --mint: #45e0a8; --sky: #46c4ff; --violet: #a48bff; --coral: #ff5d73;
+  --cream: #fff4e4;
+  --on-accent: #170f22; --on-accent-soft: rgba(23, 15, 34, .14); --on-accent-soft-2: rgba(23, 15, 34, .55);
+  --mask: #000;
+  --twitch: #9147ff;
+  --tw-bg: #18181b; --tw-ink: #efeff1; --tw-mute: #adadb8; --tw-line: rgba(255, 255, 255, .1); --tw-input: #26262c; --tw-mod: #00ad03; --tw-kazu: #ff7eb6; --tw-bot: #a970ff;
+  --kana: #ffd8b8; --kana-glow: rgba(255, 170, 120, .55); --title-glow: rgba(255, 186, 140, .5); --sheen: rgba(255, 255, 255, .9);
+  --lantern-cap: #1b1830;
+  --drop-night-0: #8f87e8; --drop-night-1: #3b3590; --drop-night-2: #1b1a4a; --drop-eve-0: #ffe1a8; --drop-eve-1: #ff9a6b; --drop-eve-2: #e8608a; --drop-light: rgba(255, 255, 255, .7);
+  --live: #ff4d6a;
+
+  /* the frame around the world */
+  --p: 0; --fw: 12px; --ft: 68px;
+  --z-world: 0; --z-page: 10; --z-corner: 29; --z-frame: 30; --z-bar: 31; --z-over: 60; --z-toast: 70;
+}
+
+:root, [data-theme=dark] {
+  color-scheme: dark;
+  --bg: #0b0d1c;
+  --surface: #14172f;
+  --surface-2: #1c2042;
+  --surface-3: #262a52;
+  --glass: rgba(16, 18, 38, .88);
+  --line: rgba(255, 255, 255, .09);
+  --line-2: rgba(255, 255, 255, .16);
+  --ink: #f3effc; --ink-2: #c4c1de; --ink-3: #9592b8;
+  --sakura-ink: #ff8cc0; --orange-ink: #ffab5c; --lemon-ink: #ffdb5e; --mint-ink: #5ee6b4; --sky-ink: #63cdff; --violet-ink: #b6a2ff; --coral-ink: #ff7488;
+  --on-world: #fff4e4;
+  --world-shadow: rgba(20, 10, 40, .8);
+  --scrim: rgba(5, 6, 18, .55);
+  --sh-1: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -12px rgba(0, 0, 0, .5);
+  --sh-2: 0 24px 60px -30px rgba(0, 0, 0, .7);
+  --focus: #ffd84d;
+  --art-bg: radial-gradient(120% 90% at 50% 0%, #2a2660, #14172f 70%);
+  --twitch-ink: #b48cff;
+  --tint-mint: color-mix(in srgb, var(--mint) 22%, var(--surface)); --tint-coral: color-mix(in srgb, var(--coral) 24%, var(--surface)); --tint-sky: color-mix(in srgb, var(--sky) 20%, var(--surface));
+  --rope: #4b4370;
+  --world-fallback: linear-gradient(#090c24, #1b1d4a 60%, #3d3266 86%, #0b0d1c 88%);
+}
+
+[data-theme=light] {
+  color-scheme: light;
+  --bg: #f4efe7;
+  --surface: #fffaf3;
+  --surface-2: #f2e9dc;
+  --surface-3: #e8dccb;
+  --glass: rgba(255, 250, 243, .92);
+  --line: rgba(40, 28, 70, .12);
+  --line-2: rgba(40, 28, 70, .2);
+  --ink: #231b3d; --ink-2: #4f4670; --ink-3: #6b6288;
+  --sakura-ink: #c2366f; --orange-ink: #b04f00; --lemon-ink: #8a6500; --mint-ink: #0c7d57; --sky-ink: #0a6ca3; --violet-ink: #6447d6; --coral-ink: #c4233c;
+  --on-world: #fff4e4;
+  --world-shadow: rgba(20, 10, 40, .8);
+  --scrim: rgba(40, 20, 60, .35);
+  --sh-1: 0 1px 2px rgba(60, 40, 80, .12), 0 8px 24px -12px rgba(60, 40, 80, .25);
+  --sh-2: 0 24px 60px -30px rgba(60, 40, 80, .45);
+  --focus: #6447d6;
+  --art-bg: radial-gradient(120% 90% at 50% 0%, #fbe3d8, #f2e9dc 70%);
+  --twitch-ink: #7c3aed;
+  --tint-mint: color-mix(in srgb, var(--mint) 30%, var(--surface)); --tint-coral: color-mix(in srgb, var(--coral) 24%, var(--surface)); --tint-sky: color-mix(in srgb, var(--sky) 26%, var(--surface));
+  --rope: #3b2f5e;
+  --world-fallback: linear-gradient(#1f2050, #5b4a8a 45%, #e48e8a 72%, #ffd38a 86%, #2a2150 88%);
+}
+
+@media (max-width: 640px) { :root { --fw: 6px; --ft: 58px } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }

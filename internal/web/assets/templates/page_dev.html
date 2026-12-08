@@ -1,0 +1,28 @@
+{{define "css"}}<link rel="stylesheet" href="/static/css/panel.css?v={{.Version}}"><link rel="stylesheet" href="/static/css/dev.css?v={{.Version}}">{{end}}
+{{define "body"}}
+<main class="gallery">
+  <header class="ph row"><div><h1>Komponenten</h1><p>Jede Komponente einmal, in diesem Theme. Was hier nicht steht, gibt es nicht.</p></div>{{template "theme" .}}</header>
+  <section class="box"><h2>Buttons</h2>
+    <div class="g-row"><a class="btn c-sakura" href="#">Standard</a><a class="btn primary c-lemon" href="#">Primär</a><a class="btn primary big c-violet" href="#">{{template "twitchglyph"}}Groß</a><a class="btn small c-mint" href="#">Klein</a><button class="btn icon c-sky" type="button" aria-label="Zurück">{{template "icon-back"}}</button><button class="btn small icon c-coral" type="button" aria-label="Abmelden">{{template "icon-out"}}</button><button class="btn c-coral" type="button" disabled>Aus</button></div>
+    <div class="g-row"><a class="btn c-sakura" href="#">Sakura</a><a class="btn c-orange" href="#">Orange</a><a class="btn c-lemon" href="#">Lemon</a><a class="btn c-mint" href="#">Mint</a><a class="btn c-sky" href="#">Sky</a><a class="btn c-violet" href="#">Violet</a><a class="btn c-coral" href="#">Coral</a></div>
+  </section>
+  <section class="box"><h2>Navigation</h2>
+    <div class="g-col"><a class="nav-item c-violet" href="#" aria-current="page">{{template "icon-home"}}<span>Aktiv</span></a><a class="nav-item c-sky" href="#">{{template "icon-cmd"}}<span>Normal</span></a></div>
+    <div class="tabs"><button class="tab" type="button" aria-pressed="true">Alle</button><button class="tab c-sky" type="button" aria-pressed="false">Infos</button><button class="tab c-sakura" type="button" aria-pressed="false">Spaß</button></div>
+  </section>
+  <section class="box"><h2>Kleinteile</h2>
+    <div class="g-row"><span class="badge">Badge</span><span class="badge fill c-mint">Verbunden</span><span class="badge fill c-lemon">Rechte fehlen</span><span class="dot ok"></span><span class="dot warn"></span><span class="dot off"></span><span class="av c-violet">K</span><button class="chip" type="button">{user}</button><button class="switch" type="button" role="switch" aria-checked="true" aria-label="An"></button><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Aus"></button></div>
+    <button class="copy" type="button" data-copy="/mod HidekoBot">/mod HidekoBot<i>Kopieren</i></button>
+  </section>
+  <section class="box"><h2>Felder</h2>
+    <div class="form-row g-full"><label class="field"><span>Text</span><input class="input" value="Kazus Discord"></label><label class="field"><span>Auswahl</span><select class="input"><option>Alle</option></select></label></div>
+    <label class="field g-full"><span>Mehrzeilig</span><textarea class="input">@{user} du hast {tokens} {currency}.</textarea></label>
+    <p class="flash ok">{{template "icon-check"}}Gespeichert</p><p class="flash bad">Die Antwort braucht 1 bis 450 Zeichen.</p><p class="flash info">Hinweis</p>
+  </section>
+  <section class="box"><h2>Chat</h2>
+    <div class="g-col g-full"><p class="msg"><b class="c-orange">nachtfalter_</b>: !tokens</p><p class="msg bot">{{template "botbadge"}}<b class="c-sakura">HidekoBot</b>: @nachtfalter_ du hast 4.820 Tokens.</p></div>
+  </section>
+  <section class="conn"><span class="conn-glyph bot">{{template "botbadge"}}</span><div class="conn-t"><h2>Bot-Account</h2><p>Verbunden als <b>hidekobot</b></p></div><span class="badge fill c-mint">Verbunden</span><a class="btn small c-mint" href="#">Erneut verbinden</a></section>
+  <div class="tiles"><a class="tile" href="#"><span class="tile-k">Kachel</span><span class="tile-v"><span class="dot ok"></span>Wert</span></a><a class="tile" href="#"><span class="tile-k">Zahl</span><span class="tile-v num">42</span></a></div>
+</main>
+{{end}}

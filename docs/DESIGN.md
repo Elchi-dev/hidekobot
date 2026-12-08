@@ -81,6 +81,22 @@ Learned while building it:
   from the pointer. The label keeps a dark shadow so it stays readable.
 - **Theme drop:** see above. `prefers-reduced-motion` switches at once.
 
+## The system
+
+`static/css/tokens.css` is the only place for raw values: colours per theme, the type scale
+(`--fs-*`), spacing (`--s-*`), radii (`--r-*`), durations (`--t-*`), layers (`--z-*`).
+`site.css` holds every shared component; page stylesheets only lay out. The rules are tests
+(`internal/web/design_test.go`), so CI refuses a page that drifts:
+
+- Text in an accent colour uses its `-ink` variant (readable in the light theme).
+- One button. The colour comes in from the side the pointer entered and leaves where it goes.
+  Variants: primary, small, big, icon.
+- No coloured side bars on cards or rows; an inset shadow is only an even ring.
+- Nothing rotates or skews on hover.
+- No inline styles, no em or en dashes.
+
+`/dev/stil` (dev mode) shows every component once.
+
 ## Colour
 
 Calm ground, many bright accents:
@@ -97,7 +113,7 @@ Accents: sakura `#ff7eb6`, orange `#ff9f45`, lemon `#ffd84d`, mint
 ## Type
 
 - **Mochiy Pop One** for titles: round and playful, an anime title card.
-  The title reacts to the pointer letter by letter (springs, a glint).
+  Letters near the pointer lift a little and glow in their colour; a sheen crosses once.
 - **Zen Maru Gothic** 500, 700, 900 for text.
 - Japanese only where it is correct (ヒデコボット, the lantern words 呪文,
   番付, 図鑑, 配信, 管理). Never fake Japanese.
@@ -105,7 +121,9 @@ Accents: sakura `#ff7eb6`, orange `#ff9f45`, lemon `#ffd84d`, mint
 
 ## Pieces
 
-- **Logo:** a vermilion hanko seal with 狐.
+- **Logo:** the fox on its hill watching the low sun (evening) or the moon (night), in a rounded
+  square. Drawn live by `mark.js` into the favicon and the bar, so it breathes: the glow pulses,
+  grass sways, a cloud drifts past, at night stars twinkle and a shooting star crosses.
 - **Start:** the world and the title, nothing else on the first screen.
   Below: lanterns on a rope, one per place; hovering one lights it up.
 - **Befehle:** a game menu of commands with a moving cursor and a chat next
@@ -113,7 +131,10 @@ Accents: sakura `#ff7eb6`, orange `#ff9f45`, lemon `#ffd84d`, mint
   the command.
 - **Rangliste:** a podium for the top three and rows with colour bars that
   swap places live (server-sent events).
-- **Buttons:** a colour wipe with small sparkles.
+- **Panel:** navigation on the left, the work on the right. Übersicht, Befehle (list, editor and
+  a live chat preview), Verbindungen, Zugriff. Kazu gets a setup wizard on her first sign-in.
+- **Verbinden:** a public page to connect the bot account or the channel; only the matching
+  Twitch account is accepted, so it needs no panel access.
 
 ## Never
 

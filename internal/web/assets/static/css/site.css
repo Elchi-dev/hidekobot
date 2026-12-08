@@ -1,117 +1,164 @@
-/* HidekoBot. The painted world sits behind every public page; the page lives in a frame over it.
-   Two themes: light is the evening (paper frame), dark is the night (ink frame). */
-@font-face { font-family: "Mochiy"; src: url("../fonts/mochiy-latin.woff2") format("woff2"); font-display: swap }
-@font-face { font-family: "Mochiy"; src: url("../fonts/mochiy-jp.woff2") format("woff2"); unicode-range: U+3000-30FF, U+4E00-9FFF; font-display: swap }
-@font-face { font-family: "Zen Maru"; src: url("../fonts/zenmaru-500.woff2") format("woff2"); font-weight: 500; font-display: swap }
-@font-face { font-family: "Zen Maru"; src: url("../fonts/zenmaru-700.woff2") format("woff2"); font-weight: 700; font-display: swap }
-@font-face { font-family: "Zen Maru"; src: url("../fonts/zenmaru-900.woff2") format("woff2"); font-weight: 900; font-display: swap }
+/* HidekoBot: base, the world and its frame, and every shared component.
+   Values come from tokens.css. Page stylesheets only lay out. */
 @view-transition { navigation: auto }
 
-:root {
-  --sakura: #ff7eb6; --orange: #ff9f45; --lemon: #ffd84d; --mint: #45e0a8; --sky: #46c4ff; --violet: #a48bff; --coral: #ff5d73;
-  --cream: #fff4e4; --spring: cubic-bezier(.2, 1.35, .35, 1); --ease: cubic-bezier(.22, 1, .36, 1);
-  --p: 0; --fw: 12px; --ft: 68px; --r: 22px;
-}
-:root, [data-theme=dark] {
-  color-scheme: dark;
-  --bg: #0b0d1c; --panel: rgba(16, 18, 38, .88); --panel-solid: #14172f; --panel2: #1c2042; --line: rgba(255, 255, 255, .09);
-  --ink: #f3effc; --soft: #c4c1de; --mute: #8f8cb3; --on: #170f22; --shade: rgba(5, 6, 18, .55);
-}
-[data-theme=light] {
-  color-scheme: light;
-  --bg: #f4efe7; --panel: rgba(255, 250, 243, .92); --panel-solid: #fffaf3; --panel2: #f1e8da; --line: rgba(40, 28, 70, .12);
-  --ink: #231b3d; --soft: #4f4670; --mute: #7d7499; --on: #231b3d; --shade: rgba(40, 20, 60, .35);
-}
 * { box-sizing: border-box; min-width: 0 }
-html { scroll-padding-top: calc(var(--ft) + 20px) }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 500 16.5px/1.6 "Zen Maru", system-ui, sans-serif; overflow-x: clip; min-height: 100svh }
-h1, h2, h3 { font-family: "Mochiy", "Zen Maru", sans-serif; font-weight: 400; line-height: 1.12; margin: 0; text-wrap: balance }
+html { scroll-padding-top: calc(var(--ft) + var(--s-5)) }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-text); font-weight: 500; font-size: var(--fs-m); line-height: var(--lh); overflow-x: clip; min-height: 100svh; -webkit-font-smoothing: antialiased }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 400; line-height: var(--lh-tight); margin: 0; text-wrap: balance }
+p { margin: 0 }
 a { color: inherit }
-button { font: inherit; color: inherit }
-:focus-visible { outline: 3px solid var(--lemon); outline-offset: 3px; border-radius: 10px }
+button, input, textarea, select { font-family: inherit; font-size: inherit; color: inherit }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: var(--r-m) }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
-@media (max-width: 640px) { :root { --fw: 6px; --ft: 58px } }
 
 /* ---------- the world ---------- */
+body:has(#sky) { background: var(--world-fallback) fixed }
 #sky, #fx { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none }
-#sky { z-index: 0; view-transition-name: sky } #fx { z-index: 1 }
-.nogl #sky { background: linear-gradient(#1f2050, #5b4a8a 45%, #e48e8a 72%, #ffd38a 86%, #2a2150 88%) }
-[data-theme=dark].nogl #sky { background: linear-gradient(#090c24, #1b1d4a 60%, #3d3266 86%, #0b0d1c 88%) }
-.dim { position: fixed; inset: 0; z-index: 2; pointer-events: none; background: var(--shade); opacity: calc(var(--p) * .8) }
+#sky { z-index: var(--z-world); view-transition-name: sky; opacity: 0; transition: opacity var(--t-xslow) var(--ease) }
+#sky.ready { opacity: 1 }
+#fx { z-index: 1 }
+.nogl #sky { opacity: 1; background: var(--world-fallback) }
+.dim { position: fixed; inset: 0; z-index: 2; pointer-events: none; background: var(--scrim); opacity: calc(var(--p) * .8) }
 
 /* ---------- frame and bar (the opening screen folds into a frame on scroll) ---------- */
-.frame { position: fixed; inset: 0; z-index: 30; pointer-events: none; view-transition-name: frame }
-.frame::before { content: ""; position: absolute; top: calc(var(--ft) * var(--p)); left: calc(var(--fw) * var(--p)); right: calc(var(--fw) * var(--p)); bottom: calc(var(--fw) * var(--p)); border-radius: calc(1.6rem * var(--p)); box-shadow: 0 0 0 200vmax var(--bg) }
-.bar { position: fixed; top: 0; left: 0; right: 0; z-index: 31; height: var(--ft); display: flex; align-items: center; gap: 6px; padding: 0 calc(var(--fw) + 10px); opacity: var(--p); transform: translateY(calc((var(--p) - 1) * 60%)); pointer-events: none; view-transition-name: bar }
+.frame { position: fixed; inset: 0; z-index: var(--z-frame); pointer-events: none; view-transition-name: frame }
+.frame::before { content: ""; position: absolute; top: calc(var(--ft) * var(--p)); left: calc(var(--fw) * var(--p)); right: calc(var(--fw) * var(--p)); bottom: calc(var(--fw) * var(--p)); border-radius: calc(var(--r-2xl) * var(--p)); box-shadow: 0 0 0 200vmax var(--bg) }
+.bar { position: fixed; top: 0; left: 0; right: 0; z-index: var(--z-bar); height: var(--ft); display: flex; align-items: center; gap: var(--s-2); padding: 0 calc(var(--fw) + var(--s-3)); opacity: var(--p); transform: translateY(calc((var(--p) - 1) * 60%)); pointer-events: none; view-transition-name: bar }
 .bar.on { pointer-events: auto }
-.mark { display: flex; align-items: center; gap: 10px; margin-right: auto; text-decoration: none; font: 400 19px "Mochiy" }
-.hanko { width: 32px; height: 32px; flex: none; transition: transform .5s var(--spring) }
-.mark:hover .hanko { transform: rotate(-12deg) scale(1.1) }
-.nav { display: flex; gap: 2px; margin-right: 6px }
-.nav a { position: relative; padding: 8px 12px; text-decoration: none; color: var(--soft); font-weight: 700; font-size: 15px; transition: color .25s }
-.nav a::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 3px; height: 3px; border-radius: 3px; background: var(--c); transform: scaleX(0); transform-origin: left; transition: transform .45s var(--spring) }
+.mark { display: flex; align-items: center; gap: var(--s-3); margin-right: auto; text-decoration: none; font-family: var(--font-display); font-size: var(--fs-l) }
+.logo { width: 34px; height: 34px; flex: none; display: block; border-radius: var(--r-m) }
+.nav { display: flex; gap: var(--s-1); margin-right: var(--s-2) }
+.nav a { --c: var(--orange); position: relative; padding: var(--s-2) var(--s-3); text-decoration: none; color: var(--ink-2); font-weight: 700; font-size: var(--fs-s); transition: color var(--t-med) var(--ease) }
+.nav a::after { content: ""; position: absolute; left: var(--s-3); right: var(--s-3); bottom: var(--s-1); height: 3px; border-radius: var(--r-pill); background: var(--c); transform: scaleX(0); transform-origin: left; transition: transform var(--t-slow) var(--ease) }
 .nav a:hover, .nav a[aria-current=page] { color: var(--ink) }
 .nav a:hover::after, .nav a[aria-current=page]::after { transform: scaleX(1) }
-.nav a:nth-child(1) { --c: var(--orange) } .nav a:nth-child(2) { --c: var(--sky) } .nav a:nth-child(3) { --c: var(--mint) }
-.actions { display: flex; align-items: center; gap: 8px }
-.corner { position: fixed; top: 18px; right: 20px; z-index: 29; opacity: calc(1 - var(--p) * 2.2); pointer-events: auto }
+.nav a:nth-child(2) { --c: var(--sky) } .nav a:nth-child(3) { --c: var(--mint) }
+.actions { display: flex; align-items: center; gap: var(--s-2) }
+.corner { position: fixed; top: var(--s-5); right: var(--s-5); z-index: var(--z-corner); opacity: calc(1 - var(--p) * 2.2); pointer-events: auto }
 .corner[inert] { visibility: hidden }
-@media (max-width: 820px) { .bar .wm { display: none } .nav a { padding: 8px 8px; font-size: 14px } .nav a::after { left: 8px; right: 8px } .bar .btn.stream { display: none } }
+@media (max-width: 820px) { .bar .wm { display: none } .nav a { padding: var(--s-2) } .nav a::after { left: var(--s-2); right: var(--s-2) } .bar .btn.stream { display: none } }
 @media (max-width: 420px) { .corner .btn.stream { display: none } }
 
-/* ---------- buttons: a colour wipe from the side and a few sparkles ---------- */
-.btn { --c: var(--sakura); position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 14px; font: 700 15.5px "Zen Maru"; color: var(--ink); background: var(--panel); box-shadow: inset 0 0 0 1.5px var(--line); text-decoration: none; cursor: pointer; white-space: nowrap; transition: color .3s, transform .35s var(--spring) }
-.btn::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--c); clip-path: polygon(0 0, 0 0, -20% 100%, 0 100%); transition: clip-path .5s var(--ease) }
-.btn:hover::before, .btn:focus-visible::before { clip-path: polygon(0 0, 120% 0, 100% 100%, 0 100%) }
-.btn:hover, .btn:focus-visible { color: #170f22 }
-.btn:active { transform: scale(.95) }
-.btn.solid { background: var(--cream); color: #170f22; box-shadow: none }
-.btn .sp { position: absolute; width: 11px; height: 11px; background: var(--c); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); opacity: 0; pointer-events: none }
-.btn .sp:nth-of-type(1) { left: -6px; top: -8px } .btn .sp:nth-of-type(2) { right: 8px; top: -12px; width: 8px; height: 8px; background: var(--lemon) }
-.btn .sp:nth-of-type(3) { right: -8px; bottom: -6px; background: var(--sky) } .btn .sp:nth-of-type(4) { left: 20px; bottom: -11px; width: 8px; height: 8px; background: var(--mint) }
-.btn:hover .sp { animation: kira .7s var(--ease) both }
-.btn:hover .sp:nth-of-type(2) { animation-delay: .06s } .btn:hover .sp:nth-of-type(3) { animation-delay: .12s } .btn:hover .sp:nth-of-type(4) { animation-delay: .18s }
-@keyframes kira { 0% { opacity: 0; transform: scale(0) rotate(0) } 40% { opacity: 1; transform: scale(1.3) rotate(45deg) } 100% { opacity: 0; transform: scale(.4) rotate(90deg) translateY(-6px) } }
-.btn .tw { width: 18px; height: 18px }
-.c-sakura { --c: var(--sakura) } .c-orange { --c: var(--orange) } .c-lemon { --c: var(--lemon) } .c-mint { --c: var(--mint) } .c-sky { --c: var(--sky) } .c-violet { --c: var(--violet) } .c-coral { --c: var(--coral) }
+/* ---------- button: one component. The colour comes in from the side the pointer came from and leaves where it goes. ---------- */
+.btn { --c: var(--sakura); --from: inset(0 100% 0 0); position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: var(--control); padding: 0 var(--s-5); border: 0; border-radius: var(--r-l); font-family: var(--font-text); font-weight: 700; font-size: var(--fs-m); line-height: 1; color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line-2); text-decoration: none; cursor: pointer; white-space: nowrap; user-select: none; transition: color var(--t-slow) var(--ease), transform var(--t-med) var(--spring) }
+.btn::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--c); clip-path: var(--from); transition: clip-path var(--t-slow) var(--ease) }
+.btn[data-side=right] { --from: inset(0 0 0 100%) }
+.btn[data-side=top] { --from: inset(0 0 100% 0) }
+.btn[data-side=bottom] { --from: inset(100% 0 0 0) }
+.btn.is-hot::before, .btn:focus-visible::before, html:not(.js) .btn:hover::before { clip-path: inset(0) }
+.btn.is-hot, .btn:focus-visible { color: var(--on-accent) }
+.btn.snap::before { transition: none }
+.btn:active { transform: scale(.97) }
+.btn.primary { background: var(--primary); color: var(--primary-ink); box-shadow: none }
+.btn.primary.is-hot, .btn.primary:focus-visible { color: var(--on-accent) }
+.btn.icon { width: var(--control); padding: 0 }
+.btn.small { min-height: var(--control-s); padding: 0 var(--s-4); font-size: var(--fs-s); border-radius: var(--r-m) }
+.btn.small.icon { width: var(--control-s); padding: 0 }
+.btn.big { min-height: var(--control-l); padding: 0 var(--s-6); font-size: var(--fs-l); border-radius: var(--r-xl) }
+.btn svg { width: 18px; height: 18px; flex: none }
+.btn[disabled] { opacity: .5; cursor: default }
+.c-sakura { --c: var(--sakura); --ci: var(--sakura-ink) } .c-orange { --c: var(--orange); --ci: var(--orange-ink) } .c-lemon { --c: var(--lemon); --ci: var(--lemon-ink) }
+.c-mint { --c: var(--mint); --ci: var(--mint-ink) } .c-sky { --c: var(--sky); --ci: var(--sky-ink) } .c-violet { --c: var(--violet); --ci: var(--violet-ink) } .c-coral { --c: var(--coral); --ci: var(--coral-ink) }
+:root, [data-theme=dark] { --primary: var(--cream); --primary-ink: var(--on-accent); --control-s: 36px; --control-l: 54px }
+[data-theme=light] { --primary: var(--ink); --primary-ink: var(--cream) }
+.theme .sun { display: none }
+[data-theme=dark] .theme .moon { display: none } [data-theme=dark] .theme .sun { display: block }
 
 /* The Panel button: after five seconds under the pointer it opens a window into the evening. */
-.btn.panel .dream { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; clip-path: circle(0 at var(--dx, 50%) var(--dy, 50%)); transition: clip-path .9s var(--ease) }
+.btn.panel .dream { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; clip-path: circle(0 at var(--dx, 50%) var(--dy, 50%)); transition: clip-path var(--t-xslow) var(--ease) }
 .btn.panel .dream img { position: absolute; display: block; max-width: none }
+.btn.panel .dream::after { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 60% at 50% 55%, var(--dream-shade), transparent 80%) }
 .btn.panel.dreaming .dream { clip-path: circle(150% at var(--dx, 50%) var(--dy, 50%)) }
-.btn.panel.dreaming { color: #fff8ee; text-shadow: 0 1px 2px rgba(20, 8, 40, .9), 0 0 8px rgba(20, 8, 40, .7) }
-.btn.panel .dream::after { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 60% at 50% 55%, rgba(20, 10, 45, .35), transparent 80%) }
+.btn.panel.dreaming { color: var(--on-world); text-shadow: var(--dream-text) }
 .btn.panel.dreaming::before { opacity: 0 }
+:root { --dream-shade: color-mix(in srgb, var(--on-accent) 35%, transparent); --dream-text: 0 1px 2px var(--world-shadow), 0 0 8px var(--world-shadow) }
 
-/* The theme switch and its falling drop. */
-.theme { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 14px; background: var(--panel); box-shadow: inset 0 0 0 1.5px var(--line); cursor: pointer; transition: transform .4s var(--spring) }
-.theme:hover { transform: rotate(-12deg) scale(1.06) }
-.theme svg { width: 22px; height: 22px }
-.theme .sun { display: none } [data-theme=dark] .theme .moon { display: none } [data-theme=dark] .theme .sun { display: block } [data-theme=light] .theme .moon { display: block }
-.drop { position: fixed; z-index: 60; width: 26px; height: 34px; pointer-events: none; transform-origin: 50% 100% }
-.drop svg { width: 100%; height: 100%; display: block; overflow: visible }
-::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal }
+/* ---------- surfaces ---------- */
+.card { background: var(--glass); border-radius: var(--r-xl); box-shadow: inset 0 0 0 1px var(--line), var(--sh-2) }
+.badge { display: inline-flex; align-items: center; gap: var(--s-1); padding: var(--s-1) var(--s-2); border-radius: var(--r-s); background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-xs); font-weight: 900; line-height: 1.2; white-space: nowrap }
+.badge.fill { background: var(--c); color: var(--on-accent) }
+.av { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: var(--r-m); background: var(--c, var(--violet)); color: var(--on-accent); font-family: var(--font-display); font-size: var(--fs-s); overflow: hidden }
+.av img { width: 100%; height: 100%; object-fit: cover }
+.dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--ink-3) }
+.dot.ok { background: var(--mint) } .dot.warn { background: var(--lemon) } .dot.off { background: var(--coral) }
+
+/* tabs: a row of filters */
+.tabs { display: flex; gap: var(--s-1); overflow-x: auto; scrollbar-width: none }
+.tab { --c: var(--ink); position: relative; display: inline-flex; align-items: center; gap: var(--s-2); flex: none; min-height: var(--control-s); padding: 0 var(--s-4); border: 0; border-radius: var(--r-m); background: transparent; color: var(--ink-2); font-weight: 700; font-size: var(--fs-s); cursor: pointer; transition: color var(--t-med) var(--ease), background-color var(--t-med) var(--ease) }
+.tab::before { content: ""; width: 8px; height: 8px; margin-left: calc(var(--s-1) * -1); border-radius: 50%; background: var(--c); transform: scale(0); transition: transform var(--t-med) var(--spring) }
+.tab:hover { color: var(--ink); background: var(--surface-2) }
+.tab[aria-pressed=true], .tab[aria-current=page] { color: var(--ink); background: var(--surface-2) }
+.tab[aria-pressed=true]::before, .tab[aria-current=page]::before { transform: scale(1) }
+
+/* fields */
+.field { display: grid; gap: var(--s-2) }
+.field > span { font-weight: 700; font-size: var(--fs-s); color: var(--ink-2) }
+.input { width: 100%; min-height: var(--control); padding: var(--s-2) var(--s-3); border: 0; border-radius: var(--r-m); background: var(--surface-2); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); transition: box-shadow var(--t-fast) var(--ease) }
+.input:hover { box-shadow: inset 0 0 0 1.5px var(--line-2) }
+.input:focus { outline: 0; box-shadow: inset 0 0 0 2px var(--violet) }
+textarea.input { min-height: 96px; resize: vertical; line-height: 1.5 }
+.hint { font-size: var(--fs-xs); color: var(--ink-3) }
+
+/* switch */
+.switch { position: relative; width: 46px; height: 28px; flex: none; border: 0; border-radius: var(--r-pill); background: var(--surface-3); cursor: pointer; transition: background-color var(--t-med) var(--ease) }
+.switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: var(--sh-1); transition: transform var(--t-med) var(--spring) }
+.switch[aria-checked=true] { background: var(--mint) }
+.switch[aria-checked=true]::after { transform: translateX(18px) }
+
+/* copy-to-clipboard code */
+.copy { display: inline-flex; align-items: center; gap: var(--s-3); min-height: var(--control); padding: 0 var(--s-2) 0 var(--s-4); border: 0; border-radius: var(--r-m); background: var(--surface-2); box-shadow: inset 0 0 0 1.5px var(--line); font-family: var(--font-display); font-size: var(--fs-l); cursor: pointer }
+.copy i { font-family: var(--font-text); font-style: normal; font-weight: 700; font-size: var(--fs-xs); padding: var(--s-1) var(--s-2); border-radius: var(--r-s); background: var(--surface-3); color: var(--ink-2); transition: background-color var(--t-med) var(--ease), color var(--t-med) var(--ease) }
+.copy.done i { background: var(--mint); color: var(--on-accent) }
+
+/* line icons */
+.ico { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+
+/* chips: small pills that insert or pick something */
+.chip { display: inline-flex; align-items: center; min-height: 30px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); font-weight: 700; font-size: var(--fs-s); cursor: pointer; transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease) }
+.chip:hover { background: var(--surface-3); color: var(--ink) }
+
+/* chat lines, as on Twitch */
+.msg { margin: 0; font-size: var(--fs-m); line-height: 1.45; padding: var(--s-1) var(--s-3); border-radius: var(--r-m); overflow-wrap: anywhere }
+.msg b { font-weight: 900; color: var(--ci, var(--ink)) }
+.msg.bot { padding: var(--s-2) var(--s-3); background: var(--surface-2) }
+.live { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--live); animation: ping 1.8s ease-out infinite }
+@keyframes ping { 0% { box-shadow: 0 0 0 0 var(--live) } 100% { box-shadow: 0 0 0 9px transparent } }
+
+/* the bot's badge, as it shows in a chat */
+.botbadge { display: inline-block; width: 18px; height: 18px; margin-right: var(--s-1); vertical-align: -4px; flex: none }
+.botbadge .bb-bg { fill: var(--twitch) } .botbadge .bb-fg { fill: var(--cream) }
+
+/* toast */
+.toast { position: fixed; left: 50%; bottom: calc(var(--fw) + var(--s-5)); z-index: var(--z-toast); translate: -50% 0; max-width: calc(100% - var(--s-7)); padding: var(--s-3) var(--s-5); border-radius: var(--r-l); background: var(--primary); color: var(--primary-ink); font-weight: 700; box-shadow: var(--sh-2); transform: translateY(160px); transition: transform var(--t-slow) var(--spring) }
+.toast.on { transform: none }
 
 /* ---------- page content in the frame ---------- */
-.page { position: relative; z-index: 10; width: min(1180px, 100% - 2 * var(--fw) - 32px); margin: 0 auto; padding: calc(var(--ft) + 36px) 0 calc(var(--fw) + 36px); view-transition-name: page }
-.head { margin: 14px 0 30px; display: grid; gap: 10px }
-.head h1 { font-size: clamp(40px, 7vw, 84px); color: var(--cream); text-shadow: 0 4px 24px rgba(20, 10, 40, .45) }
-.head h1 .ch { display: inline-block; opacity: 0; transform: translateY(-36px) rotate(-6deg); animation: drop .8s var(--spring) forwards; animation-delay: calc(.08s + var(--i) * .05s) }
-.head p { margin: 0; max-width: 560px; font-size: 18px; color: var(--cream); text-shadow: 0 1px 12px rgba(20, 10, 40, .8) }
-@keyframes drop { to { opacity: 1; transform: none } }
-[data-in] { opacity: 0; transform: translateY(26px); transition: opacity .6s ease, transform .8s var(--spring) }
+.page { position: relative; z-index: var(--z-page); width: min(1180px, 100% - 2 * var(--fw) - var(--s-7)); margin: 0 auto; padding: calc(var(--ft) + var(--s-8)) 0 calc(var(--fw) + var(--s-8)); view-transition-name: page }
+.head { margin: var(--s-3) 0 var(--s-7); display: grid; gap: var(--s-3) }
+.head h1 { font-size: var(--fs-title); color: var(--on-world); text-shadow: 0 4px 24px var(--world-shadow) }
+.head h1 .ch { display: inline-block; opacity: 0; transform: translateY(-36px); animation: arrive var(--t-slow) var(--spring) forwards; animation-delay: calc(80ms + var(--i) * 50ms) }
+.head p { max-width: 560px; font-size: var(--fs-l); color: var(--on-world); text-shadow: 0 1px 12px var(--world-shadow) }
+@keyframes arrive { to { opacity: 1; transform: none } }
+[data-in] { opacity: 0; transform: translateY(26px); transition: opacity var(--t-slow) var(--ease), transform var(--t-xslow) var(--spring) }
 [data-in].in { opacity: 1; transform: none }
-.card { background: var(--panel); border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--line), 0 20px 50px -30px rgba(10, 5, 30, .6) }
-footer { position: relative; z-index: 10; width: min(1180px, 100% - 2 * var(--fw) - 32px); margin: 0 auto calc(var(--fw) + 18px); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 18px; padding: 14px 20px; border-radius: 16px; background: var(--panel); color: var(--mute); font-size: 14px }
-footer a { color: var(--soft); text-underline-offset: 3px; text-decoration-color: var(--line) }
-.toast { position: fixed; left: 50%; bottom: calc(var(--fw) + 22px); z-index: 70; translate: -50% 0; max-width: calc(100% - 32px); padding: 12px 20px; border-radius: 14px; background: var(--cream); color: #170f22; font-weight: 700; box-shadow: 0 12px 30px -10px rgba(10, 5, 30, .5); transform: translateY(160px); transition: transform .5s var(--spring) }
-.toast.on { transform: none }
-::view-transition-old(page) { animation: .3s var(--ease) both out }
-::view-transition-new(page) { animation: .55s var(--spring) both in }
-@keyframes out { to { opacity: 0; transform: translateY(-20px) } }
-@keyframes in { from { opacity: 0; transform: translateY(36px) } }
-.diving .hero, .diving .festival, .diving .page, .diving footer, .diving .bar, .diving .corner, .diving .frame, .diving .dim { opacity: 0 !important; transition: opacity .55s ease }
-.hero, .festival, .page, footer { transition: opacity .7s ease }
+footer { position: relative; z-index: var(--z-page); width: min(1180px, 100% - 2 * var(--fw) - var(--s-7)); margin: 0 auto calc(var(--fw) + var(--s-5)); display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2) var(--s-5); padding: var(--s-3) var(--s-5); border-radius: var(--r-l); background: var(--glass); color: var(--ink-3); font-size: var(--fs-s) }
+footer a { color: var(--ink-2); text-underline-offset: 3px; text-decoration-color: var(--line-2) }
+
+/* ---------- transitions between pages, themes and the panel ---------- */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal }
+::view-transition-old(page) { animation: var(--t-med) var(--ease) both vt-out }
+::view-transition-new(page) { animation: var(--t-slow) var(--ease) both vt-in }
+@keyframes vt-out { to { opacity: 0; transform: translateY(-20px) } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(28px) } }
+/* while the theme changes, the whole page is one picture so the new time of day can spread over it */
+.vt-theme #sky, .vt-theme .frame, .vt-theme .bar, .vt-theme .page { view-transition-name: none }
+.drop { position: fixed; z-index: var(--z-over); width: 26px; height: 34px; pointer-events: none; transform-origin: 50% 100% }
+.drop svg { width: 100%; height: 100%; display: block; overflow: visible }
+.drop .dl { fill: none; stroke: var(--drop-light); stroke-width: 2; stroke-linecap: round }
+.drop.to-dark .d0 { stop-color: var(--drop-night-0) } .drop.to-dark .d1 { stop-color: var(--drop-night-1) } .drop.to-dark .d2 { stop-color: var(--drop-night-2) }
+.drop.to-light .d0 { stop-color: var(--drop-eve-0) } .drop.to-light .d1 { stop-color: var(--drop-eve-1) } .drop.to-light .d2 { stop-color: var(--drop-eve-2) }
+.hero, .festival, .page, footer { transition: opacity var(--t-slow) var(--ease) }
+.diving .hero, .diving .festival, .diving .page, .diving footer, .diving .bar, .diving .corner, .diving .frame, .diving .dim { opacity: 0 }
 .rising .hero, .rising .festival, .rising .page, .rising footer { opacity: 0 }
 .rising .bar, .rising .corner { visibility: hidden }

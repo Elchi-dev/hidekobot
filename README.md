@@ -25,13 +25,28 @@ the scene is WebGL in `internal/web/assets/static/js/world.js`.
 
 ## Develop
 
+Run the site locally against a fake Twitch, signed in as any test user:
+
 ```sh
-go test -race ./...
-TWITCH_CLIENT_ID=x TWITCH_CLIENT_SECRET=y HIDEKO_SECRET_KEY=$(openssl rand -hex 32) \
+go run ./tools/devtwitch &        # fake OAuth and Helix on :13181
+HIDEKO_DEV=1 TWITCH_AUTH_BASE=http://127.0.0.1:13181 TWITCH_API_BASE=http://127.0.0.1:13181/helix \
+  TWITCH_CLIENT_ID=x TWITCH_CLIENT_SECRET=y HIDEKO_SECRET_KEY=$(openssl rand -hex 32) \
   HIDEKO_DATA=/tmp/hideko HIDEKO_PUBLIC_URL=http://127.0.0.1:13080 go run ./cmd/hidekobot serve
 ```
 
-`/rangliste?beispiel` shows the leaderboard with example data.
+- `/dev/login?als=elchi|kazu|mod` signs in as a test user.
+- `/dev/stil` shows every component in the current theme.
+- `/rangliste?beispiel` shows the leaderboard with example data.
+- `http://127.0.0.1:13181/mod?login=hidekobot` makes the bot a moderator (for the setup wizard).
+
+Before every change goes out:
+
+1. `go test ./...` also checks the design rules (`internal/web/design_test.go`): colours, sizes,
+   radii, spacing and durations only from `tokens.css`, buttons only from the component, no side
+   bars on cards, nothing rotating on hover, no inline styles, no dashes. CI runs it too.
+2. `python3 tools/look/look.py` screenshots every page in both themes on desktop and phone and
+   fails on console errors. Look at the sheets in `/tmp/look`. Animations get checked frame by
+   frame, then once more on the live site in a real browser.
 
 Server files are in `deploy/`.
 
