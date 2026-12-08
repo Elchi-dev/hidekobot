@@ -10,21 +10,17 @@ const css = name => getComputedStyle(root).getPropertyValue(name).trim();
 /* ---------- toast ---------- */
 const toast = $('#toast');
 const say = msg => { if (!toast) return; toast.textContent = msg; toast.classList.add('on'); clearTimeout(toast._h); toast._h = setTimeout(() => toast.classList.remove('on'), 2400) };
-$$('[data-soon]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); say(a.dataset.soon) }));
+document.addEventListener('click', e => { const a = e.target.closest('[data-soon]'); if (a) { e.preventDefault(); say(a.dataset.soon) } });
 
-/* ---------- buttons: the colour comes in from the side the pointer entered and leaves where it goes ---------- */
-const sideOf = (b, e) => {
-  const r = b.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-  return [['left', x], ['right', 1 - x], ['top', y], ['bottom', 1 - y]].sort((a, c) => a[1] - c[1])[0][0];
-};
+/* ---------- buttons: the colour grows in a circle from where the pointer came in, and shrinks to where it leaves ---------- */
+const at = (b, e) => { const r = b.getBoundingClientRect(); b.style.setProperty('--bx', (e.clientX - r.left).toFixed(1) + 'px'); b.style.setProperty('--by', (e.clientY - r.top).toFixed(1) + 'px'); b.style.setProperty('--bmax', Math.ceil(Math.hypot(r.width, r.height)) + 'px') };
 const wire = b => {
   if (b._wired) return; b._wired = true;
   b.addEventListener('pointerenter', e => {
-    b.dataset.side = sideOf(b, e);
-    b.classList.add('snap'); void b.offsetWidth; b.classList.remove('snap');
-    b.classList.add('is-hot');
+    b.classList.add('snap'); b.classList.remove('is-hot'); at(b, e);
+    void b.offsetWidth; b.classList.remove('snap'); b.classList.add('is-hot');
   });
-  b.addEventListener('pointerleave', e => { b.dataset.side = sideOf(b, e); b.classList.remove('is-hot') });
+  b.addEventListener('pointerleave', e => { at(b, e); b.classList.remove('is-hot') });
 };
 $$('.btn').forEach(wire);
 new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches('.btn')) wire(n); $$('.btn', n).forEach(wire) }))).observe(document.body, { childList: true, subtree: true });
@@ -64,7 +60,7 @@ const applyTheme = next => {
 };
 const toggleTheme = from => {
   const next = root.dataset.theme === 'light' ? 'dark' : 'light';
-  if (RM || !document.startViewTransition || busy) { applyTheme(next); return }
+  if (RM || !document.startViewTransition || busy || root.dataset.cam) { applyTheme(next); return }
   busy = true;
   const r = from.getBoundingClientRect(), x = r.left + r.width / 2, y = r.bottom;
   const H = innerHeight, W = innerWidth, land = Math.min(H - 70, y + H * .45);
@@ -88,13 +84,14 @@ const toggleTheme = from => {
 $$('[data-theme-toggle]').forEach(b => b.addEventListener('click', () => toggleTheme(b)));
 
 /* ---------- into the panel: the camera sinks below the ground, the page becomes one calm colour ---------- */
-$$('[data-panel]').forEach(a => a.addEventListener('click', e => {
-  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-panel]');
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
   const w = world(); if (!w || RM) return;
   e.preventDefault();
   root.classList.add('diving');
   w.dive(1150).then(() => { location.href = a.href });
-}));
+});
 // coming back from the panel: rise out of the ground
 try {
   if (sessionStorage.getItem('hk-rise') && window.HK.world) {
@@ -103,7 +100,7 @@ try {
   }
 } catch (_) {}
 addEventListener('pageshow', e => { if (e.persisted) { root.classList.remove('diving'); const w = world(); if (w) { w.state.cam = 0; w.draw() } } });
-$$('[data-rise]').forEach(a => a.addEventListener('click', () => { try { sessionStorage.setItem('hk-rise', '1') } catch (_) {} }));
+document.addEventListener('click', e => { if (e.target.closest('[data-rise]')) { try { sessionStorage.setItem('hk-rise', '1') } catch (_) {} } });
 
 /* ---------- the Panel button daydreams after five seconds under the pointer ---------- */
 let still = null;

@@ -41,15 +41,14 @@ body:has(#sky) { background: var(--world-fallback) fixed }
 @media (max-width: 820px) { .bar .wm { display: none } .nav a { padding: var(--s-2) } .nav a::after { left: var(--s-2); right: var(--s-2) } .bar .btn.stream { display: none } }
 @media (max-width: 420px) { .corner .btn.stream { display: none } }
 
-/* ---------- button: one component. The colour comes in from the side the pointer came from and leaves where it goes. ---------- */
-.btn { --c: var(--sakura); --from: inset(0 100% 0 0); position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: var(--control); padding: 0 var(--s-5); border: 0; border-radius: var(--r-l); font-family: var(--font-text); font-weight: 700; font-size: var(--fs-m); line-height: 1; color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line-2); text-decoration: none; cursor: pointer; white-space: nowrap; user-select: none; transition: color var(--t-slow) var(--ease), transform var(--t-med) var(--spring) }
-.btn::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--c); clip-path: var(--from); transition: clip-path var(--t-slow) var(--ease) }
-.btn[data-side=right] { --from: inset(0 0 0 100%) }
-.btn[data-side=top] { --from: inset(0 0 100% 0) }
-.btn[data-side=bottom] { --from: inset(100% 0 0 0) }
-.btn.is-hot::before, .btn:focus-visible::before, html:not(.js) .btn:hover::before { clip-path: inset(0) }
-.btn.is-hot, .btn:focus-visible { color: var(--on-accent) }
-.btn.snap::before { transition: none }
+/* ---------- button: one component. The colour grows in a circle from the exact point the pointer came in,
+   and shrinks to the point where it leaves. ---------- */
+.btn { --c: var(--sakura); --bx: 50%; --by: 50%; --br: 0px; position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: var(--control); padding: 0 var(--s-5); border: 0; border-radius: var(--r-l); font-family: var(--font-text); font-weight: 700; font-size: var(--fs-m); line-height: 1; color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line-2); text-decoration: none; cursor: pointer; white-space: nowrap; user-select: none; transition: color var(--t-slow) var(--ease), transform var(--t-med) var(--spring) }
+.btn::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--c); clip-path: circle(var(--br) at var(--bx) var(--by)); transition: clip-path var(--t-slow) var(--ease) }
+.btn.is-hot, .btn:focus-visible { --br: var(--bmax, 150%); color: var(--on-accent) }
+html:not(.js) .btn:hover { --br: 150%; color: var(--on-accent) }
+.btn:focus-visible:not(.is-hot) { --bx: 50%; --by: 50% }
+.btn.snap, .btn.snap::before { transition: none }
 .btn:active { transform: scale(.97) }
 .btn.primary { background: var(--primary); color: var(--primary-ink); box-shadow: none }
 .btn.primary.is-hot, .btn.primary:focus-visible { color: var(--on-accent) }
