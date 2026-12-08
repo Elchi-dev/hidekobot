@@ -53,11 +53,24 @@ float trees(float x){
    if(abs(dx)<r)t=max(t,(sqrt(r*r-dx*dx)+(s==0?.25:.0)*hh)/sc);}}
  return base+max(t,0.)*.9+.0035*(fbm(vec2(x*140.,2.))-.5);}
 `;
-const PAINT = COMMON + `out vec4 o;
+// The noise fields (cloud density, horizon streaks, the Milky Way) are computed once per pixel in their own
+// pass; the paint pass only looks them up. Seven cloud lookups used to be seven full fbm evaluations, which
+// took Windows drivers seconds to compile.
+const DENS = COMMON + `out vec4 o;
 float cloudD(vec2 p){
  float d=fbm(vec2(p.x*3.4+T*.004,p.y*11.))*.9+fbm(vec2(p.x*9.-T*.002,p.y*24.))*.3;
  float band=smoothstep(.32,.44,p.y)*(1.-smoothstep(.7,.84,p.y));
  return d*(.35+.75*band);}
+void main(){
+ vec2 uv=gl_FragCoord.xy/R;float ar=R.x/R.y;
+ float y=uv.y-CAM;vec2 p=vec2(uv.x*ar,y);
+ float d=clamp(cloudD(p)/1.6,0.,.9999)*255.;
+ float sk=fbm(vec2(p.x*.9+T*.003,y*46.+fbm(vec2(p.x*2.,y*6.))*3.));
+ float st=smoothstep(.62,.74,sk)*smoothstep(.2,.6,fbm(vec2(p.x*1.4,3.3)));
+ vec2 mw=p-vec2(.2*ar,1.05);float an=-.5;vec2 r=mat2(cos(an),-sin(an),sin(an),cos(an))*mw;
+ o=vec4(floor(d)/255.,fract(d),st,fbm(r*vec2(2.,9.)+3.));}`;
+const PAINT = COMMON + `uniform sampler2D D;out vec4 o;
+float cloudD(vec2 p){vec4 t=texture(D,vec2(p.x*R.y/R.x,p.y+CAM));return (t.r*255.+t.g)/255.*1.6;}
 void main(){
  vec2 uv=gl_FragCoord.xy/R;float ar=R.x/R.y;
  float y=uv.y-CAM;vec2 p=vec2(uv.x*ar,y);
@@ -69,7 +82,7 @@ void main(){
  // milky way, only at night
  vec2 mw=p-vec2(.2*ar,1.05);float an=-.5;vec2 r=mat2(cos(an),-sin(an),sin(an),cos(an))*mw;
  float band=exp(-r.y*r.y*16.);
- c+=vec3(.38,.38,.72)*band*smoothstep(.4,.85,fbm(r*vec2(2.,9.)+3.))*.28*NI;
+ c+=vec3(.38,.38,.72)*band*smoothstep(.4,.85,texture(D,uv).a)*.28*NI;
  // clouds: flat fragments lit from below by the sun, from above by the moon
  float th=.64;
  float d=cloudD(p);
@@ -94,8 +107,7 @@ void main(){
  cn=mix(cn,vec3(.9,.9,1.),clamp(topE*litE*nearM,0.,1.)*.45);
  c=mix(c,mix(ce,cn,NI),m*mix(1.,.9,NI));
  // thin golden streaks near the horizon
- float sk=fbm(vec2(p.x*.9+T*.003,y*46.+fbm(vec2(p.x*2.,y*6.))*3.));
- float st=smoothstep(.62,.74,sk)*smoothstep(.19,.26,y)*(1.-smoothstep(.28,.37,y))*smoothstep(.2,.6,fbm(vec2(p.x*1.4,3.3)));
+ float st=texture(D,uv).b*smoothstep(.19,.26,y)*(1.-smoothstep(.28,.37,y));
  vec3 stc=mix(vec3(1.,.66,.58),vec3(1.,.9,.66),exp(-ds*2.));
  c=mix(c,mix(stc,vec3(.3,.28,.52),NI),st*.85);
  // distant land: soft hills in haze, then a tree line of round crowns
@@ -199,17 +211,22 @@ const finish = x => {
   if (!gl.getProgramParameter(x.p, gl.LINK_STATUS)) throw new Error((gl.getShaderInfoLog(x.f) || '') + gl.getProgramInfoLog(x.p));
   const u = {}; return { p: x.p, u: n => u[n] ?? (u[n] = gl.getUniformLocation(x.p, n)) };
 };
-const t0 = performance.now();
-const pending = [start(PAINT), start(KUWA), start(COMP)];
+// Start compiling only after the page has painted once, so text and buttons never wait for the sky.
+let t0 = 0, pending = [];
 const done = () => !par || pending.every(x => gl.getProgramParameter(x.p, par.COMPLETION_STATUS_KHR));
 const wait = () => new Promise(res => { const poll = () => done() ? res() : setTimeout(poll, 16); poll() });
-wait().then(() => {
-let P, K, C;
-try { [P, K, C] = pending.map(finish) } catch (err) { console.error(err); root.classList.add('nogl'); markReady(null); return }
+new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))).then(() => {
+  t0 = performance.now();
+  pending = [start(PAINT), start(KUWA), start(COMP), start(DENS)];
+  return wait();
+}).then(() => {
+let P, K, C, Dn;
+try { [P, K, C, Dn] = pending.map(finish) } catch (err) { console.error(err); root.classList.add('nogl'); markReady(null); return }
 performance.measure('hk-world-compile', { start: t0, end: performance.now() });
 const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 const tex = (mip) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); return t };
-const A = { t: tex(), f: gl.createFramebuffer() }, B = { t: tex(), f: gl.createFramebuffer() }, F = tex(true);
+const A = { t: tex(), f: gl.createFramebuffer() }, B = { t: tex(), f: gl.createFramebuffer() }, F = tex(true), N = { t: tex(), f: gl.createFramebuffer() };
+gl.bindTexture(gl.TEXTURE_2D, N.t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 const fgCanvas = document.createElement('canvas');
 let frameN = 0, moving = 0;
 let W = 1, H = 1, w = 1, hh = 1;
@@ -219,7 +236,7 @@ const size = () => {
   W = Math.round(innerWidth * d); H = Math.round(innerHeight * d); cv.width = W; cv.height = H;
   const s = Math.min(1, 1300 / Math.max(innerWidth, innerHeight));
   w = Math.max(2, Math.round(innerWidth * s)); hh = Math.max(2, Math.round(innerHeight * s));
-  for (const x of [A, B]) { gl.bindTexture(gl.TEXTURE_2D, x.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, hh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, x.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, x.t, 0) }
+  for (const x of [A, B, N]) { gl.bindTexture(gl.TEXTURE_2D, x.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, hh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, x.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, x.t, 0) }
   const fd = Math.min(devicePixelRatio || 1, 2);
   drawForeground(fgCanvas, Math.round(innerWidth * fd), Math.round(innerHeight * fd));
   gl.bindTexture(gl.TEXTURE_2D, F); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -232,7 +249,8 @@ const set = (pr, name, ...v) => gl[`uniform${v.length}f`](pr.u(name), ...v);
 const common = pr => { const L = lights(); set(pr, 'T', clock()); set(pr, 'NI', state.night); set(pr, 'CAM', state.cam); set(pr, 'SUN', ...L.sun); set(pr, 'MOON', ...L.moon) };
 const draw = (target = null, tw = W, th = H, paint = true) => {
   if (paint) {
-  gl.bindFramebuffer(gl.FRAMEBUFFER, A.f); gl.viewport(0, 0, w, hh); gl.useProgram(P.p); set(P, 'R', w, hh); common(P); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, N.f); gl.viewport(0, 0, w, hh); gl.useProgram(Dn.p); set(Dn, 'R', w, hh); common(Dn); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, A.f); gl.useProgram(P.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, N.t); gl.uniform1i(P.u('D'), 0); set(P, 'R', w, hh); common(P); gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindFramebuffer(gl.FRAMEBUFFER, B.f); gl.useProgram(K.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, A.t); gl.uniform1i(K.u('S'), 0); set(K, 'R', w, hh); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER, target); gl.viewport(0, 0, tw, th); gl.useProgram(C.p);
