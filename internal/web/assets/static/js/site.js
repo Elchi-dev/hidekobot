@@ -46,7 +46,7 @@ addEventListener('resize', onScroll); onScroll();
 const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target) } }), { threshold: .12 });
 const watch = () => $$('[data-in]:not(.in)').forEach((el, i) => { el.style.transitionDelay = (i % 6) * 60 + 'ms'; io.observe(el) });
 watch(); window.HK = window.HK || {}; window.HK.watch = watch; window.HK.say = say;
-$$('.head h1').forEach(h => { const t = h.textContent; h.textContent = ''; h.setAttribute('aria-label', t); [...t].forEach((c, i) => { const s = document.createElement('span'); s.className = 'ch'; s.setAttribute('aria-hidden', 'true'); s.style.setProperty('--i', i); s.textContent = c; h.append(s) }) });
+$$('.head h1').forEach(h => { const t = h.textContent; h.textContent = ''; h.setAttribute('aria-label', t); [...t].forEach((c, i) => { if (c === ' ') { h.append(' '); return } const s = document.createElement('span'); s.className = 'ch'; s.setAttribute('aria-hidden', 'true'); s.style.setProperty('--i', i); s.textContent = c; h.append(s) }) });
 
 /* ---------- theme: a drop falls, lands, and the other time of day spreads from where it landed ---------- */
 const dropSVG = '<svg viewBox="0 0 26 34" aria-hidden="true"><defs><radialGradient id="dg" cx=".35" cy=".6" r=".8"><stop class="d0" offset="0"/><stop class="d1" offset=".6"/><stop class="d2" offset="1"/></radialGradient></defs><path d="M13 1C13 1 2 15.5 2 22a11 11 0 0 0 22 0C24 15.5 13 1 13 1z" fill="url(#dg)"/><path class="dl" d="M8.5 20.5a4.5 4.5 0 0 0 3 5"/></svg>';

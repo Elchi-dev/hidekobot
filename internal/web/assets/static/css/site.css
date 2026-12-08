@@ -14,6 +14,8 @@ button, input, textarea, select { font-family: inherit; font-size: inherit; colo
 
 /* ---------- the world ---------- */
 body:has(#sky) { background: var(--world-fallback) fixed }
+body:has(> main.page) { display: flex; flex-direction: column }
+body:has(> main.page) > main.page { flex: 1 0 auto }
 #sky, #fx { position: fixed; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none }
 #sky { z-index: var(--z-world); view-transition-name: sky; opacity: 0; transition: opacity var(--t-xslow) var(--ease) }
 #sky.ready { opacity: 1 }
