@@ -67,11 +67,11 @@ if (word) {
 const rope = document.getElementById('rope');
 if (rope) {
   const lanterns = [
-    { label: 'Befehle', kanji: '呪文', href: '/befehle', tone: 'c-orange', drop: 18 },
-    { label: 'Rangliste', kanji: '番付', href: '/rangliste', tone: 'c-sky', drop: 46 },
-    { label: 'Pokédex', kanji: '図鑑', href: '#', soon: 'Der Pokédex kommt bald :3', tone: 'c-mint', drop: 26 },
-    { label: 'Zum Stream', kanji: '配信', href: 'https://www.twitch.tv/kazumihideko', tone: 'c-sakura', drop: 52 },
-    { label: 'Panel', kanji: '管理', href: '/panel', panel: true, tone: 'c-violet', drop: 20 }];
+    { label: 'Befehle', href: '/befehle', tone: 'c-orange', drop: 18 },
+    { label: 'Rangliste', href: '/rangliste', tone: 'c-sky', drop: 46 },
+    { label: 'Pokédex', href: '#', soon: 'Der Pokédex kommt bald :3', tone: 'c-mint', drop: 26 },
+    { label: 'Zum Stream', href: 'https://www.twitch.tv/kazumihideko', tone: 'c-sakura', drop: 52 },
+    { label: 'Panel', href: '/panel', panel: true, tone: 'c-violet', drop: 20 }];
   lanterns.forEach((l, i) => {
     const x = 10 + i * 20, t = (x + 2) / 104, ropeY = 34 + 172 * t * (1 - t);
     const a = document.createElement('a');
@@ -92,7 +92,6 @@ if (rope) {
       <path class="paper" d="M30 24C4 40 2 104 30 124H70C98 104 96 40 70 24Z" fill="url(#${g})"/>
       <ellipse class="flame" cx="46" cy="64" rx="14" ry="22"/>
       ${ribs}
-      <text class="kanji" x="50" y="74" text-anchor="middle" letter-spacing="2">${l.kanji}</text>
       <rect class="cap" x="30" y="122" width="40" height="10" rx="2.5"/>
       <path class="tassel" d="M46 132h8l2 18c-3 3-9 3-12 0z"/>
     </svg><span class="tag">${l.label}</span>`;

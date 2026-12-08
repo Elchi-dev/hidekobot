@@ -14,7 +14,6 @@
   --fs-xs: 12.5px; --fs-s: 14px; --fs-m: 16px; --fs-l: 18px; --fs-xl: 22px; --fs-2xl: 28px; --fs-3xl: 36px;
   --fs-title: clamp(40px, 7vw, 84px);
   --fs-hero: clamp(54px, 10vw, 150px);
-  --fs-kana: clamp(15px, 1.9vw, 26px);
   --fs-rank: clamp(46px, 6vw, 78px);
   --lh: 1.6; --lh-tight: 1.15;
 
@@ -37,7 +36,7 @@
   --mask: #000;
   --twitch: #9147ff;
   --tw-bg: #18181b; --tw-ink: #efeff1; --tw-mute: #adadb8; --tw-line: rgba(255, 255, 255, .1); --tw-input: #26262c; --tw-mod: #00ad03; --tw-kazu: #ff7eb6; --tw-bot: #a970ff;
-  --kana: #ffd8b8; --kana-glow: rgba(255, 170, 120, .55); --title-glow: rgba(255, 186, 140, .5); --sheen: rgba(255, 255, 255, .9);
+  --title-glow: rgba(255, 186, 140, .5); --sheen: rgba(255, 255, 255, .9);
   --lantern-cap: #1b1830;
   --drop-night-0: #8f87e8; --drop-night-1: #3b3590; --drop-night-2: #1b1a4a; --drop-eve-0: #ffe1a8; --drop-eve-1: #ff9a6b; --drop-eve-2: #e8608a; --drop-light: rgba(255, 255, 255, .7);
   --live: #ff4d6a;

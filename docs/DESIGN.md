@@ -115,8 +115,8 @@ Accents: sakura `#ff7eb6`, orange `#ff9f45`, lemon `#ffd84d`, mint
 - **Mochiy Pop One** for titles: round and playful, an anime title card.
   Letters near the pointer lift a little and glow in their colour; a sheen crosses once.
 - **Zen Maru Gothic** 500, 700, 900 for text.
-- Japanese only where it is correct (ヒデコボット, the lantern words 呪文,
-  番付, 図鑑, 配信, 管理). Never fake Japanese.
+- No Japanese text anywhere. The site is German; the anime look comes from the
+  painting and the type, not from words nobody asked for.
 - Self-hosted subsets under the OFL; German glyphs checked.
 
 ## Pieces

@@ -1,7 +1,6 @@
 /* Start: the title over the world, then lanterns that lead to the other pages. */
 .hero { position: relative; z-index: var(--z-page); height: 100svh; display: grid; align-content: center; padding: 0 max(6vw, 22px) 16vh; pointer-events: none }
 .title { display: inline-grid; justify-self: start; pointer-events: auto; color: var(--on-world); line-height: 1; user-select: none; cursor: default }
-.title .kana { font-family: var(--font-display); font-size: var(--fs-kana); letter-spacing: .55em; color: var(--kana); margin: 0 0 .35em .2em; opacity: 0; animation: up var(--t-xslow) var(--ease) forwards; animation-delay: 200ms; text-shadow: 0 0 18px var(--kana-glow) }
 .title .word { position: relative; font-size: var(--fs-hero); white-space: nowrap; letter-spacing: -.005em }
 .title .ch { position: relative; display: inline-block; opacity: 0; animation: land var(--t-xslow) var(--spring) forwards; animation-delay: calc(350ms + var(--i) * 70ms) }
 .title .ch i { display: inline-block; font-style: normal; transform: translateY(var(--ly, 0px)); text-shadow: 0 0 34px var(--title-glow), 0 6px 26px var(--world-shadow) }
@@ -22,7 +21,6 @@
 .lan svg { width: 100%; display: block; overflow: visible }
 .lan .halo { opacity: .45; transition: opacity var(--t-slow) var(--ease), transform var(--t-xslow) var(--ease); transform-origin: 50% 55%; transform-box: fill-box }
 .lan .paper { transition: filter var(--t-slow) var(--ease) }
-.lan .kanji { fill: var(--on-accent); fill-opacity: .72; writing-mode: vertical-rl; font-family: var(--font-display); font-size: var(--fs-xl); transition: fill-opacity var(--t-slow) var(--ease) }
 .lan .flame { fill: var(--cream); opacity: .9; filter: blur(6px) }
 .lan .cap { fill: var(--lantern-cap) }
 .lan .rib { fill: none; stroke: var(--on-accent); stroke-opacity: .2; stroke-width: 1.4 }
@@ -33,7 +31,6 @@
 .lan .h0 { stop-color: var(--c); stop-opacity: .6 } .lan .h1 { stop-color: var(--c); stop-opacity: 0 }
 .lan:hover .halo, .lan:focus-visible .halo { opacity: 1; transform: scale(1.22) }
 .lan:hover .paper, .lan:focus-visible .paper { filter: brightness(1.15) saturate(1.1) }
-.lan:hover .kanji, .lan:focus-visible .kanji { fill-opacity: .95 }
 .lan:hover .flame, .lan:focus-visible .flame { animation: flicker 900ms ease-in-out infinite }
 @keyframes flicker { 0%, 100% { opacity: .9 } 40% { opacity: .65 } 70% { opacity: 1 } }
 .lan .tag { display: block; margin: var(--s-2) auto 0; width: max-content; padding: var(--s-1) var(--s-3); border-radius: var(--r-m); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 700; font-size: var(--fs-s); color: var(--ink); transition: background-color var(--t-med) var(--ease), color var(--t-med) var(--ease) }

@@ -124,6 +124,7 @@ var (
 	reInsetRing  = regexp.MustCompile(`^inset\s+0(px)?\s+0(px)?\s+0(px)?\s`)
 	reZ          = regexp.MustCompile(`^(-1|[0-5]|var\(--z-[a-z]+\)|auto)$`)
 	reDashes     = regexp.MustCompile("[–—]")
+	reJapanese   = regexp.MustCompile(`[\p{Hiragana}\p{Katakana}\p{Han}]`)
 )
 
 // components may style .btn; page stylesheets may only place it.
@@ -173,6 +174,9 @@ func TestDesignRulesCatch(t *testing.T) {
 	}
 	if p := lintCSS(t, "page.css", `.ok { color: var(--ink); padding: var(--s-3) var(--s-4); border-radius: var(--r-m); transition: color var(--t-med) var(--ease); box-shadow: inset 0 0 0 1px var(--line) }`); len(p) > 0 {
 		t.Errorf("good CSS was refused: %v", p)
+	}
+	if !reJapanese.MatchString("ヒデコ 呪文") || reJapanese.MatchString("Größe, Pokédex, Läuft") {
+		t.Error("the Japanese text rule is wrong")
 	}
 }
 
@@ -299,6 +303,9 @@ func TestNoDashes(t *testing.T) {
 		for file, src := range readAll(t, glob) {
 			if loc := reDashes.FindStringIndex(src); loc != nil {
 				t.Errorf("%s:%d: no em or en dashes", path.Base(file), lineAt(src, loc[0]))
+			}
+			if loc := reJapanese.FindStringIndex(src); loc != nil {
+				t.Errorf("%s:%d: no Japanese text, the site is German", path.Base(file), lineAt(src, loc[0]))
 			}
 		}
 	}
