@@ -41,7 +41,7 @@ HIDEKO_DEV=1 TWITCH_AUTH_BASE=http://127.0.0.1:13181 TWITCH_API_BASE=http://127.
 
 Before every change goes out:
 
-1. `go test ./...` also checks the design rules (`internal/web/design_test.go`): colours, sizes,
+1. `tools/check.sh` runs what CI runs (gofmt, vet, tests). The tests also check the design rules (`internal/web/design_test.go`): colours, sizes,
    radii, spacing and durations only from `tokens.css`, buttons only from the component, no side
    bars on cards, nothing rotating on hover, no inline styles, no dashes. CI runs it too.
 2. `python3 tools/look/look.py` screenshots every page in both themes on desktop and phone and
