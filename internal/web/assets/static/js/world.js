@@ -324,17 +324,21 @@ world.ready = true;
 markReady(world);
 let visible = !document.hidden;
 document.addEventListener('visibilitychange', () => { visible = !document.hidden });
-// Watchdog: from 2 s after start, every 3 s of visible frames are judged; more than half slower than
-// 45 ms means one level down. It never goes back up within a page view.
+// Watchdog: from 2 s after start, every 3 s of visible frames are judged; when more than half are slow,
+// one level down. Slow means the painting itself took over 30 ms (software GL blocks right in the call), or
+// the frame came 45 to 250 ms after the last one. Longer gaps with a quick paint are the browser throttling
+// a hidden or background view, not a slow machine, and are not counted. It never goes back up.
 let last = 0, judged = 0, frames = 0, slow = 0;
 const still = () => { draw(); drawFx(performance.now()) };
 const degrade = () => { level++; root.dataset.world = LEVELS[level]; size(); if (level === 2) still() };
 const loop = now => {
   if (level === 2) return;
   if (visible) {
+    const b0 = performance.now();
     draw(null, W, H, moving > 0 || frameN++ % (level ? 6 : 3) === 0); drawFx(now);
-    if (last && now - t0 > 2000) {
-      frames++; if (now - last > 45) slow++;
+    const busy = performance.now() - b0, gap = last ? now - last : 0;
+    if (gap && now - t0 > 2000 && (busy > 30 || gap < 250)) {
+      frames++; if (busy > 30 || gap > 45) slow++;
       if (!judged) judged = now;
       if (now - judged > 3000) { if (slow * 2 > frames) degrade(); judged = now; frames = slow = 0 }
     }

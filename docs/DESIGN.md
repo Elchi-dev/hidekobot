@@ -66,8 +66,9 @@ The world never reacts to the pointer and never moves when scrolling.
 frame) and `still` (one frame, repainted only on theme switch, resize or a camera move). Software
 WebGL (no GPU, a blocked driver, hardware acceleration off, headless tests) starts in `still`: there
 every animated frame blocked the page for hundreds of milliseconds and pushed the CPU to the limit.
-On a GPU a watchdog judges the frame times from 2 s on, in 3 s windows, and steps down when more
-than half the frames take over 45 ms.
+On a GPU a watchdog judges the frames from 2 s on, in 3 s windows, and steps down when more than
+half are slow: the paint itself over 30 ms, or 45 to 250 ms between frames. Longer gaps with a quick
+paint are the browser throttling a hidden view and do not count.
 
 Learned while building it:
 
