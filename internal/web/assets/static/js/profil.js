@@ -46,8 +46,11 @@ if (vit && save) {
   });
 }
 if (!('EventSource' in window) || !page.dataset.login) return;
-let first = true, t = 0;
+// refresh only when this profile's own line in the top list changes, and at most every 5 s:
+// during a stream the list changes with nearly every chat message
+let mine = null, t = 0, lastRun = 0;
 const refresh = async () => {
+  lastRun = Date.now();
   const html = await (await fetch(location.href, { credentials: 'same-origin' })).text();
   const doc = new DOMParser().parseFromString(html, 'text/html');
   document.querySelectorAll('[data-live]').forEach(el => {
@@ -56,9 +59,15 @@ const refresh = async () => {
   });
   if (ach) filter(ach.dataset.f);
 };
+const login = page.dataset.login.toLowerCase();
 const es = new EventSource('/api/v1/leaderboard/stream');
-es.addEventListener('ranks', () => {
-  if (first) { first = false; return }
-  clearTimeout(t); t = setTimeout(() => refresh().catch(() => {}), 400);
+es.addEventListener('ranks', e => {
+  let list; try { list = JSON.parse(e.data) } catch (_) { return }
+  const i = list.findIndex(r => (r.login || '').toLowerCase() === login);
+  const now = i < 0 ? 'out' : `${i}:${list[i].tokens}`;
+  if (mine === null || now === mine) { mine = now; return }
+  mine = now;
+  clearTimeout(t);
+  t = setTimeout(() => refresh().catch(() => {}), Math.max(400, 5000 - (Date.now() - lastRun)));
 });
 })();

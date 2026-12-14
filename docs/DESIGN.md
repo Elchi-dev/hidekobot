@@ -122,8 +122,10 @@ Accents: sakura `#ff7eb6`, orange `#ff9f45`, lemon `#ffd84d`, mint
 ## Pieces
 
 - **Logo:** the fox on its hill watching the low sun (evening) or the moon (night), in a rounded
-  square. Drawn live by `mark.js` into the favicon and the bar, so it breathes: the glow pulses,
+  square. Drawn live by `mark.js` into the bar, so it breathes: the glow pulses,
   grass sways, a cloud drifts past, at night stars twinkle and a shooting star crosses.
+  The favicon is the still SVG of the theme. Never animate it: every new frame is a new icon
+  request in the dev tools, and eight a second made the site lag.
 - **Start:** the world and the title, nothing else on the first screen.
   Below: lanterns on a rope, one per place; hovering one lights it up.
 - **Befehle:** a game menu of commands with a moving cursor and a chat next

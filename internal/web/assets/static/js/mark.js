@@ -1,5 +1,6 @@
 /* The HidekoBot mark: the fox on its hill watching the evening sun, or the moon at night.
-   Drawn live into the favicon and into every canvas.logo, so both breathe with the page and follow the theme. */
+   Drawn live into every canvas.logo, so it breathes with the page and follows the theme.
+   The favicon stays a still SVG: swapping it several times a second flooded the dev tools and kept the tab busy. */
 (() => {
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const root = document.documentElement;
@@ -46,13 +47,14 @@ const draw = (ctx, n, night, t) => {
 const night = () => root.dataset.theme !== 'light';
 const t0 = performance.now(), now = () => (RM ? 0 : (performance.now() - t0) / 1000);
 
-/* favicon: a small canvas, sent to the tab about eight times a second */
+/* favicon: the still SVG of the current theme; only the theme switch changes it */
 const icon = document.querySelector('link[rel=icon]');
-const fav = document.createElement('canvas'); fav.width = fav.height = 32;
-const fctx = fav.getContext('2d');
-const paintIcon = () => { if (!icon || !body) return; draw(fctx, 32, night(), now()); icon.type = 'image/png'; icon.href = fav.toDataURL('image/png') };
-paintIcon();
-if (!RM) setInterval(paintIcon, 125);
+const ver = icon ? new URL(icon.href, location.href).search : '';
+const paintIcon = () => {
+  if (!icon) return;
+  const want = `/static/img/logo-${night() ? 'night' : 'evening'}.svg${ver}`;
+  if (icon.getAttribute('href') !== want) icon.setAttribute('href', want);
+};
 
 /* logos on the page */
 const logos = [...document.querySelectorAll('canvas.logo')].map(c => ({ c, ctx: c.getContext('2d'), n: 0, seen: true }));
