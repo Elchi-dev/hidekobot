@@ -62,6 +62,13 @@ Portrait screens get their own placements.
 
 The world never reacts to the pointer and never moves when scrolling.
 
+**Quality levels** (`data-world` on `<html>`): `full`, `light` (smaller canvas, paint every sixth
+frame) and `still` (one frame, repainted only on theme switch, resize or a camera move). Software
+WebGL (no GPU, a blocked driver, hardware acceleration off, headless tests) starts in `still`: there
+every animated frame blocked the page for hundreds of milliseconds and pushed the CPU to the limit.
+On a GPU a watchdog judges the frame times from 2 s on, in 3 s windows, and steps down when more
+than half the frames take over 45 ms.
+
 Learned while building it:
 
 - Thresholded noise makes rocks, not clouds. Flatten the fragments and light

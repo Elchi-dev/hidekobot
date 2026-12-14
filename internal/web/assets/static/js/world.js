@@ -17,6 +17,16 @@ const cv = document.getElementById('sky');
 const gl = cv && cv.getContext('webgl2', { antialias: false, alpha: false });
 if (!gl) { root.classList.add('nogl'); markReady(null); return }
 
+/* Quality. Without a GPU (blocked driver, hardware acceleration off, or a headless test) WebGL runs in
+   software on the CPU and every frame blocks the page for hundreds of milliseconds. There the world paints
+   one still and repaints only when something changes. On a GPU that still cannot keep up, the frame times
+   decide: first a smaller canvas, then the still. Levels: 0 full, 1 light, 2 still. */
+const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+const renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
+let level = /swiftshader|llvmpipe|lavapipe|softpipe|software|basic render|\bwarp\b/i.test(renderer) ? 2 : 0;
+const LEVELS = ['full', 'light', 'still'];
+root.dataset.world = LEVELS[level];
+
 const VS = `#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0,1);}`;
 const COMMON = `#version 300 es
@@ -232,9 +242,9 @@ let frameN = 0, moving = 0;
 let W = 1, H = 1, w = 1, hh = 1;
 const lights = () => { const portrait = innerWidth / innerHeight < .8; return { sun: portrait ? [.6, .212] : [.665, .215], moon: portrait ? [.42, .86] : [.56, .8] } };
 const size = () => {
-  const d = Math.min(devicePixelRatio || 1, 1.75);
+  const d = level === 2 ? .7 : Math.min(devicePixelRatio || 1, 1.75) * (level === 1 ? .6 : 1);
   W = Math.round(innerWidth * d); H = Math.round(innerHeight * d); cv.width = W; cv.height = H;
-  const s = Math.min(1, 1300 / Math.max(innerWidth, innerHeight));
+  const s = Math.min(1, [1300, 800, 900][level] / Math.max(innerWidth, innerHeight));
   w = Math.max(2, Math.round(innerWidth * s)); hh = Math.max(2, Math.round(innerHeight * s));
   for (const x of [A, B, N]) { gl.bindTexture(gl.TEXTURE_2D, x.t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, hh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, x.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, x.t, 0) }
   const fd = Math.min(devicePixelRatio || 1, 2);
@@ -243,7 +253,7 @@ const size = () => {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, fgCanvas); gl.generateMipmap(gl.TEXTURE_2D);
   frameN = 0;
 };
-let rt; const onResize = () => { clearTimeout(rt); rt = setTimeout(() => { size(); if (RM) draw() }, 120) };
+let rt; const onResize = () => { clearTimeout(rt); rt = setTimeout(() => { size(); if (RM || level === 2) { draw(); drawFx(performance.now()) } }, 120) };
 size(); addEventListener('resize', onResize);
 const set = (pr, name, ...v) => gl[`uniform${v.length}f`](pr.u(name), ...v);
 const common = pr => { const L = lights(); set(pr, 'T', clock()); set(pr, 'NI', state.night); set(pr, 'CAM', state.cam); set(pr, 'SUN', ...L.sun); set(pr, 'MOON', ...L.moon) };
@@ -299,7 +309,7 @@ const drawFx = now => {
 };
 
 const tween = (key, to, ms, ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2) => new Promise(res => {
-  if (RM || ms <= 0) { state[key] = to; draw(); return res() }
+  if (RM || ms <= 0 || level === 2) { state[key] = to; draw(); drawFx(performance.now()); return res() }
   const from = state[key], t0 = performance.now();
   moving++;
   const step = now => { const k = Math.min(1, (now - t0) / ms); state[key] = from + (to - from) * ease(k); if (k < 1) requestAnimationFrame(step); else { moving--; res() } };
@@ -314,8 +324,25 @@ world.ready = true;
 markReady(world);
 let visible = !document.hidden;
 document.addEventListener('visibilitychange', () => { visible = !document.hidden });
-const loop = now => { if (visible) { draw(null, W, H, moving > 0 || frameN++ % 3 === 0); drawFx(now) } requestAnimationFrame(loop) };
-if (RM) draw(); else requestAnimationFrame(loop);
+// Watchdog: from 2 s after start, every 3 s of visible frames are judged; more than half slower than
+// 45 ms means one level down. It never goes back up within a page view.
+let last = 0, judged = 0, frames = 0, slow = 0;
+const still = () => { draw(); drawFx(performance.now()) };
+const degrade = () => { level++; root.dataset.world = LEVELS[level]; size(); if (level === 2) still() };
+const loop = now => {
+  if (level === 2) return;
+  if (visible) {
+    draw(null, W, H, moving > 0 || frameN++ % (level ? 6 : 3) === 0); drawFx(now);
+    if (last && now - t0 > 2000) {
+      frames++; if (now - last > 45) slow++;
+      if (!judged) judged = now;
+      if (now - judged > 3000) { if (slow * 2 > frames) degrade(); judged = now; frames = slow = 0 }
+    }
+    last = now;
+  } else last = 0;
+  requestAnimationFrame(loop);
+};
+if (RM || level === 2) still(); else requestAnimationFrame(loop);
 requestAnimationFrame(() => { cv.classList.add('ready'); performance.measure('hk-world-ready', { start: t0, end: performance.now() }) });
 });
 })();
