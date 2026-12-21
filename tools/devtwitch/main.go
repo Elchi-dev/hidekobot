@@ -2,7 +2,8 @@
 // locally (HIDEKO_DEV=1 TWITCH_AUTH_BASE=http://127.0.0.1:13181 TWITCH_API_BASE=http://127.0.0.1:13181/helix).
 // The sign-in page lets you pick who you are; /mod?login=hidekobot makes an account a moderator.
 // EventSub webhooks work like on Twitch: creating one sends the challenge to the callback, and
-// /chat?als=someone&text=!dc delivers a signed channel.chat.message to it. /chat alone shows
+// /chat?als=someone&text=!dc delivers a signed channel.chat.message to it (&kanal=login: only in
+// that channel). /chat alone shows
 // the chat as the bot sees it. Everyone who wrote is in the chat list (plus /lurk?als=x).
 // /event?typ=channel.cheer&als=x&bits=100 (or channel.follow, channel.subscribe&tier=1000,
 // channel.subscription.gift&total=5, channel.hype_train.begin, stream.online) sends other events.
@@ -57,9 +58,10 @@ type sub struct {
 }
 
 type said struct {
-	At   time.Time
-	Who  string
-	Text string
+	At      time.Time
+	Who     string
+	Text    string
+	Channel string // login of the channel it was said in
 }
 
 var (
@@ -99,6 +101,15 @@ func public(s *sub) sub {
 	c := *s
 	c.Transport.Secret = ""
 	return c
+}
+
+func loginOf(id string) string {
+	for _, u := range users {
+		if u.ID == id {
+			return u.Login
+		}
+	}
+	return id
 }
 
 func byLogin(l string) (user, bool) {
@@ -230,7 +241,7 @@ func main() {
 		}
 		json.NewDecoder(r.Body).Decode(&b)
 		mu.Lock()
-		chat = append(chat, said{time.Now(), "HidekoBot", b.Message})
+		chat = append(chat, said{time.Now(), "HidekoBot", b.Message, loginOf(b.Broadcaster)})
 		mu.Unlock()
 		log.Printf("bot says in %s: %s", b.Broadcaster, b.Message)
 		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{{"message_id": token(), "is_sent": true}}})
@@ -244,7 +255,7 @@ func main() {
 			return
 		}
 		at := time.Now().Add(-134 * time.Minute).UTC().Format(time.RFC3339)
-		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"started_at": at, "game_name": "Just Chatting", "title": "gemütlich"}}})
+		json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"id": "dev-stream-1", "started_at": at, "game_name": "Just Chatting", "title": "gemütlich"}}}) // Twitch always sends the id; without it the bot takes the stream for offline
 	})
 	m.HandleFunc("GET /live", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -312,12 +323,22 @@ func main() {
 					badges = append(badges, map[string]string{"set_id": b, "id": id, "info": ""})
 				}
 			}
+			// kanal picks the channel the message is written in (default: every channel the bot reads)
+			only := ""
+			if k := q.Get("kanal"); k != "" {
+				c, ok := byLogin(k)
+				if !ok {
+					http.Error(w, "unknown kanal", 400)
+					return
+				}
+				only = c.ID
+			}
 			mu.Lock()
 			lurk[u.Login] = true
-			chat = append(chat, said{time.Now(), u.Display, text})
+			chat = append(chat, said{time.Now(), u.Display, text, q.Get("kanal")})
 			var targets []*sub
 			for _, s := range subs {
-				if s.Type == "channel.chat.message" && s.Status == "enabled" {
+				if s.Type == "channel.chat.message" && s.Status == "enabled" && (only == "" || s.Condition["broadcaster_user_id"] == only) {
 					targets = append(targets, s)
 				}
 			}
@@ -341,7 +362,11 @@ func main() {
 		defer mu.Unlock()
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		for _, c := range chat {
-			fmt.Fprintf(w, "%s %s: %s\n", c.At.Format("15:04:05"), c.Who, c.Text)
+			where := ""
+			if c.Channel != "" {
+				where = " [" + c.Channel + "]"
+			}
+			fmt.Fprintf(w, "%s%s %s: %s\n", c.At.Format("15:04:05"), where, c.Who, c.Text)
 		}
 	})
 	m.HandleFunc("GET /helix/chat/badges/global", func(w http.ResponseWriter, r *http.Request) {

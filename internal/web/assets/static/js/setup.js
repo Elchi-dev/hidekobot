@@ -20,6 +20,8 @@ const confetti = (n = 60) => {
   }
 };
 
+let adv = 0;
+const later = (n, ms) => { clearTimeout(adv); adv = setTimeout(() => { if (step === n - 1) go(n) }, ms) };
 const go = n => {
   if (n === step) return;
   step = n; wiz.dataset.step = n;
@@ -27,6 +29,8 @@ const go = n => {
   dots.forEach(d => { const k = +d.dataset.s; d.classList.toggle('is-now', k === n); d.classList.toggle('is-done', k < n) });
   try { sessionStorage.setItem('hk-wiz', n) } catch (_) {}
   if (n === 3) chat.start(); else chat.stop();
+  // already a mod when this step opens (made a mod before, or back after a reload): go on by itself
+  if (n === 3 && has.mod) later(4, RM ? 0 : 1400);
   if (n === 4) setTimeout(() => confetti(), RM ? 0 : 350);
   const h = slides[n - 1].querySelector('h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }) }
 };
@@ -67,7 +71,7 @@ const poll = async () => {
     if (r.ok) {
       const s = await r.json(), wasMod = has.mod;
       has = s; paint();
-      if (s.mod && !wasMod && step === 3) { confetti(30); setTimeout(() => go(4), RM ? 0 : 1600) }
+      if (s.mod && step === 3 && !wasMod) { confetti(30); later(4, RM ? 0 : 1600) }
     }
   } catch (_) {}
   polling = setTimeout(poll, 3000);

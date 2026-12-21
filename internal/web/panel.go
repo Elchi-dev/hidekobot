@@ -504,6 +504,34 @@ func (s *Server) setupStatusAPI(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, s.setupStatus(r.Context(), true))
 }
 
+// apiTestRun switches the test run: HidekoBot keeps earning in Kazu's channel but answers and
+// writes only in its own. Owners only.
+func (s *Server) apiTestRun(w http.ResponseWriter, r *http.Request) {
+	u, role, sess, ok := s.inPanel(w, r)
+	if !ok || role != RoleOwner || !s.checkPost(w, r, sess) {
+		if ok {
+			http.Error(w, "forbidden", 403)
+		}
+		return
+	}
+	on := r.FormValue("an") != ""
+	val, what := "", "test run off"
+	if on {
+		val, what = s.now().UTC().Format(time.RFC3339), "test run on"
+	}
+	s.st.SetSetting(r.Context(), bot.QuietSetting, val)
+	s.st.Audit(r.Context(), u.ID, what, "")
+	if s.bot != nil {
+		s.bot.Wake()
+		// the bot moves its subscriptions in the background; show the page once it has
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end) && s.bot.Status().Quiet != on; {
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	s.panel.Notify()
+	http.Redirect(w, r, "/panel", http.StatusSeeOther)
+}
+
 func (s *Server) setupDone(w http.ResponseWriter, r *http.Request) {
 	u, role, sess, ok := s.inPanel(w, r)
 	if !ok || role != RoleOwner || !s.checkPost(w, r, sess) {

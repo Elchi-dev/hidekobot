@@ -189,6 +189,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /panel/einrichtung", s.setup)
 	m.HandleFunc("GET /panel/einrichtung/status", s.setupStatusAPI)
 	m.HandleFunc("POST /panel/einrichtung/fertig", s.setupDone)
+	m.HandleFunc("POST /panel/testbetrieb", s.apiTestRun)
 	m.HandleFunc("GET /auth/login", s.login)
 	m.HandleFunc("GET /auth/connect/{kind}", s.connect)
 	m.HandleFunc("GET /auth/callback", s.callback)

@@ -517,7 +517,7 @@ func (b *Bot) announce(ctx context.Context, st Status, text string) {
 		b.addLine(Line{At: b.now(), User: "HidekoBot", Text: text, Bot: true, Note: "Nicht gesendet: zu viele Bot-Nachrichten in kurzer Zeit"})
 		return
 	}
-	if err := b.tw.Announce(ctx, st.ChannelID, st.BotID, text, "purple"); err != nil {
+	if err := b.tw.Announce(ctx, st.TalkID, st.BotID, text, "purple"); err != nil {
 		b.log.Warn("announce", "err", err)
 		b.mu.Lock()
 		b.sent = b.sent[:max(0, len(b.sent)-1)] // say counts it again

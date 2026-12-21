@@ -81,14 +81,33 @@ func (b *Bot) onChat(ctx context.Context, m ChatMessage) {
 	if m.ChatterID == st.BotID {
 		return // our own messages come back through EventSub too
 	}
-	if st.ChannelID != "" && m.BroadcasterID != st.ChannelID {
+	inTalk := st.Quiet && m.BroadcasterID == st.TalkID
+	if st.ChannelID != "" && m.BroadcasterID != st.ChannelID && !inTalk {
 		return
 	}
-	who := b.econChat(ctx, st, m)
-	if !knownBots[m.ChatterLogin] && !who.Excluded {
-		b.moments(ctx, m, who)
+	var who store.Viewer
+	if inTalk {
+		// the test channel earns nothing; it only borrows the viewer for roles and overrides
+		who, _ = b.st.ViewerByID(ctx, m.ChatterID)
+		b.rememberTalk(m.MessageID)
+	} else {
+		who = b.econChat(ctx, st, m)
+		if !knownBots[m.ChatterLogin] && !who.Excluded {
+			b.moments(ctx, m, who)
+		}
 	}
 	line := Line{At: b.now(), User: m.ChatterName, Text: m.Message.Text}
+	if inTalk {
+		line.Note = "Im Testkanal " + st.Talk
+	}
+	if st.Quiet && !inTalk {
+		// Kazu's chat in a test run: Tokens yes, answers no
+		if strings.HasPrefix(strings.TrimSpace(m.Message.Text), "!") {
+			line.Note = "Testbetrieb: Befehle nur in twitch.tv/" + st.Talk
+		}
+		b.addLine(line)
+		return
+	}
 	rank := m.rank(who.Role)
 	text := strings.TrimSpace(m.Message.Text)
 	if !strings.HasPrefix(text, "!") {
@@ -157,7 +176,10 @@ func (b *Bot) say(ctx context.Context, st Status, text, reply string) {
 		b.addLine(Line{At: b.now(), User: "HidekoBot", Text: text, Bot: true, Note: "Nicht gesendet: zu viele Bot-Nachrichten in kurzer Zeit"})
 		return
 	}
-	res, err := b.tw.Send(ctx, st.ChannelID, st.BotID, text, reply)
+	if st.Quiet && reply != "" && !b.isTalk(reply) {
+		reply = "" // a message in Kazu's chat cannot be answered from the test channel
+	}
+	res, err := b.tw.Send(ctx, st.TalkID, st.BotID, text, reply)
 	switch {
 	case err != nil:
 		b.log.Warn("send", "err", err)
@@ -396,4 +418,27 @@ func duration(d time.Duration) string {
 		return unit(int(d.Hours()), "Stunde", "Stunden") + " " + unit(int(d.Minutes())%60, "Minute", "Minuten")
 	}
 	return unit(int(d.Minutes()), "Minute", "Minuten")
+}
+
+func (b *Bot) rememberTalk(id string) {
+	if id == "" {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.talkMsgs = append(b.talkMsgs, id)
+	if len(b.talkMsgs) > 50 {
+		b.talkMsgs = b.talkMsgs[len(b.talkMsgs)-50:]
+	}
+}
+
+func (b *Bot) isTalk(id string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, t := range b.talkMsgs {
+		if t == id {
+			return true
+		}
+	}
+	return false
 }

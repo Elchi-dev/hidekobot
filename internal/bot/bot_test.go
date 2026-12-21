@@ -32,6 +32,7 @@ type fake struct {
 	chatters  []map[string]string
 	followers map[string]string // user id -> followed_at
 	announced []string
+	streaming string // the user id whose stream is live for /helix/streams
 }
 
 func (f *fake) server(t *testing.T) *httptest.Server {
@@ -64,7 +65,7 @@ func (f *fake) server(t *testing.T) *httptest.Server {
 	m.HandleFunc("POST /helix/eventsub/subscriptions", func(w http.ResponseWriter, r *http.Request) {
 		var s twitch.Subscription
 		json.NewDecoder(r.Body).Decode(&s)
-		s.ID, s.Status, s.Transport.Secret = "sub-"+s.Type, "enabled", ""
+		s.ID, s.Status, s.Transport.Secret = "sub-"+s.Type+"-"+s.Condition["broadcaster_user_id"]+s.Condition["to_broadcaster_user_id"], "enabled", "" // unique like Twitch's
 		f.mu.Lock()
 		f.subs = append(f.subs, s)
 		f.mu.Unlock()
@@ -117,6 +118,13 @@ func (f *fake) server(t *testing.T) *httptest.Server {
 		json.NewEncoder(w).Encode(map[string]any{"data": f.chatters, "pagination": map[string]any{}})
 	})
 	m.HandleFunc("GET /helix/streams", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		on := f.streaming == r.URL.Query().Get("user_id")
+		f.mu.Unlock()
+		if on {
+			json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{{"id": "kazu-stream-1", "started_at": time.Now().Add(-time.Hour).Format(time.RFC3339), "game_name": "Minecraft", "title": "Hallo"}}})
+			return
+		}
 		json.NewEncoder(w).Encode(map[string]any{"data": []any{}})
 	})
 	m.HandleFunc("GET /helix/channels", func(w http.ResponseWriter, r *http.Request) {
@@ -266,6 +274,80 @@ func TestTestModeSubscribesToItsOwnChat(t *testing.T) {
 	}
 	if s := b.Status(); s.TestMode || s.Channel != "kazumihideko" || len(f.subs) != 13 {
 		t.Fatalf("after connect: %+v %d", s, len(f.subs))
+	}
+}
+
+// chatIn is a chat message in another channel than the bot's own (Kazu's is 200).
+func chatIn(channel, user, text string) map[string]any {
+	m := chat(user, text)
+	m["event"].(map[string]any)["broadcaster_user_id"] = channel
+	return m
+}
+
+// The test run: Tokens come from Kazu's channel, but HidekoBot writes nothing there. Commands
+// work in its own channel, and what it would say in Kazu's chat goes there, without a reply.
+func TestQuietRun(t *testing.T) {
+	b, f, st := setup(t)
+	ctx := context.Background()
+	st.SaveCommand(ctx, store.Command{Name: "dc", Kind: "info", Summary: "Discord", Response: "Discord: discord.gg/kazu", Level: "everyone", Reply: "reply", Enabled: true}, true)
+	f.mu.Lock()
+	f.streaming = "200"
+	f.mu.Unlock()
+	st.SaveToken(ctx, store.Token{Kind: "channel", UserID: "200", Login: "kazumihideko", Access: []byte("a"), Refresh: []byte("r"), ExpiresAt: time.Now().Add(time.Hour)})
+	st.SetSetting(ctx, QuietSetting, "2026-12-21T12:00:00Z")
+	b.sync(ctx)
+	s := b.Status()
+	if !s.Quiet || s.TestMode || s.Channel != "kazumihideko" || s.Talk != "hidekobot" {
+		t.Fatalf("status: %+v", s)
+	}
+	chats := map[string]bool{}
+	for _, sub := range f.subs {
+		if sub.Type == "channel.chat.message" {
+			chats[sub.Condition["broadcaster_user_id"]] = true
+		}
+	}
+	if !chats["200"] || !chats["300"] || len(f.subs) != 14 {
+		t.Fatalf("subscriptions: %v, %d in all", chats, len(f.subs))
+	}
+	// Kazu's chat: the first message earns and would get the first-chatter line; !dc is not answered
+	b.post(t, "notification", "q1", chatIn("200", "Anna", "hallo"))
+	b.post(t, "notification", "q2", chatIn("200", "Anna", "!dc"))
+	wait(t, func() bool { return tokens(t, st, "u-Anna") == 70 })
+	if got := tokens(t, st, "u-Anna"); got != 70 {
+		t.Fatalf("Anna earned %d in Kazu's channel", got)
+	}
+	// the bot's own channel: !dc is answered there, as a reply, and earns nothing
+	b.post(t, "notification", "q3", chat("Ben", "!dc"))
+	got := waitSent(t, f, 1)
+	wait(t, func() bool { return len(f.all()) >= 2 })
+	for _, m := range f.all() {
+		if m.Broadcaster != "300" {
+			t.Fatalf("wrote in Kazu's channel: %+v", m)
+		}
+	}
+	if len(got) != 1 || got[0].Text != "Discord: discord.gg/kazu" || got[0].Reply == "" {
+		t.Fatalf("answers in the test channel: %+v", got)
+	}
+	for _, m := range f.all() {
+		if strings.Contains(m.Text, "als Erstes") && m.Reply != "" {
+			t.Fatalf("first-chatter line replies to a message from Kazu's chat: %+v", m)
+		}
+	}
+	if tokens(t, st, "u-Ben") != 0 {
+		t.Fatal("the test channel earned Tokens")
+	}
+	notes := ""
+	for _, l := range b.Lines() {
+		notes += l.Note + "|"
+	}
+	if !strings.Contains(notes, "Testbetrieb: Befehle nur in twitch.tv/hidekobot") || !strings.Contains(notes, "Im Testkanal hidekobot") {
+		t.Fatalf("panel notes: %s", notes)
+	}
+	// switched off: back to Kazu's channel only
+	st.SetSetting(ctx, QuietSetting, "")
+	b.sync(ctx)
+	if s := b.Status(); s.Quiet || s.Talk != "kazumihideko" || len(f.subs) != 13 {
+		t.Fatalf("after switching off: %+v %d", s, len(f.subs))
 	}
 }
 

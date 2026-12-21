@@ -55,14 +55,18 @@ type Bot struct {
 	lastText, lastBy string // the chat's last message, for Echo
 	run              int    // messages in a row by lastBy
 	filled           sync.Once
+	talkMsgs         []string // recent message ids from the test channel, the only ones a reply may point at in a test run
 }
 
 // Status is what the panel shows about the bot.
 type Status struct {
 	Ready      bool      `json:"ready"`      // both accounts known and the chat subscription enabled
 	TestMode   bool      `json:"testMode"`   // sitting in its own channel
-	Channel    string    `json:"channel"`    // login of the channel it answers in
+	Channel    string    `json:"channel"`    // login of the channel it listens to and earns in
 	ChannelID  string    `json:"-"`          //
+	Quiet      bool      `json:"quiet"`      // test run: earns in Kazu's channel, talks only in its own
+	Talk       string    `json:"talk"`       // login of the channel it answers and writes in
+	TalkID     string    `json:"-"`          //
 	BotID      string    `json:"-"`          //
 	BotLogin   string    `json:"bot"`        //
 	SubStatus  string    `json:"subStatus"`  // enabled, pending, missing, failed
@@ -213,6 +217,9 @@ func (b *Bot) Run(ctx context.Context) {
 	}
 }
 
+// QuietSetting holds when the test run was switched on; empty means the bot talks in Kazu's channel.
+const QuietSetting = "chat_quiet"
+
 // target works out who the bot is and where it sits.
 func (b *Bot) target(ctx context.Context) (Status, error) {
 	s := Status{}
@@ -226,6 +233,11 @@ func (b *Bot) target(ctx context.Context) (Status, error) {
 	} else {
 		s.ChannelID, s.Channel, s.TestMode = bt.UserID, bt.Login, true
 	}
+	s.TalkID, s.Talk = s.ChannelID, s.Channel
+	if !s.TestMode && b.st.Setting(ctx, QuietSetting, "") != "" {
+		// test run: Tokens keep coming from Kazu's channel, everything the bot says goes to its own
+		s.Quiet, s.TalkID, s.Talk = true, bt.UserID, bt.Login
+	}
 	return s, nil
 }
 
@@ -238,6 +250,9 @@ func (b *Bot) sync(ctx context.Context) error {
 	}
 	want := []twitch.Subscription{
 		{Type: "channel.chat.message", Version: "1", Condition: map[string]string{"broadcaster_user_id": s.ChannelID, "user_id": s.BotID}},
+	}
+	if s.Quiet {
+		want = append(want, twitch.Subscription{Type: "channel.chat.message", Version: "1", Condition: map[string]string{"broadcaster_user_id": s.TalkID, "user_id": s.BotID}})
 	}
 	ch := map[string]string{"broadcaster_user_id": s.ChannelID}
 	want = append(want,
@@ -337,7 +352,7 @@ func (b *Bot) sync(ctx context.Context) error {
 
 func (b *Bot) setStatus(s Status) {
 	b.mu.Lock()
-	changed := b.status.Ready != s.Ready || b.status.SubStatus != s.SubStatus || b.status.Channel != s.Channel || b.status.Problem != s.Problem
+	changed := b.status.Ready != s.Ready || b.status.SubStatus != s.SubStatus || b.status.Channel != s.Channel || b.status.Talk != s.Talk || b.status.Problem != s.Problem
 	b.status = s
 	b.mu.Unlock()
 	if changed {

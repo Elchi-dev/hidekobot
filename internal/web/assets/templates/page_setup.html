@@ -6,7 +6,7 @@
     <ol class="steps" aria-label="Schritte">
       <li data-s="1"><span>1</span></li><li data-s="2"><span>2</span></li><li data-s="3"><span>3</span></li><li data-s="4"><span>{{template "icon-check"}}</span></li>
     </ol>
-    <a class="btn small c-sky" href="/panel">Später</a>
+    <form method="post" action="/panel/einrichtung/fertig"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn small c-sky" type="submit" name="weiter" value="">Später</button></form>
   </header>
 
   <div class="slides">
@@ -46,6 +46,7 @@
       <p>Schreib das in deinen Chat:</p>
       <button class="copy big-copy" type="button" data-copy="/mod HidekoBot">/mod HidekoBot<i>Kopieren</i></button>
       <p class="wait" id="modwait" aria-live="polite"><span class="spin" aria-hidden="true"></span><span class="t-wait">Ich schaue nach, ob ich schon Mod bin.</span><span class="t-ok">{{template "icon-check"}}Geschafft, ich bin Mod!</span></p>
+      <button class="btn primary big c-mint when-mod" type="button" data-go="4">Weiter</button>
     </section>
 
     <section class="slide" data-s="4" aria-labelledby="s4">

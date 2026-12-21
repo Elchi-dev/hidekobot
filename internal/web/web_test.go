@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Elchi-dev/hidekobot/internal/bot"
 	"github.com/Elchi-dev/hidekobot/internal/config"
 	"github.com/Elchi-dev/hidekobot/internal/secret"
 	"github.com/Elchi-dev/hidekobot/internal/store"
@@ -285,6 +286,10 @@ func TestKazuGetsTheWizardOnce(t *testing.T) {
 	b := body(res)
 	if res.StatusCode != 200 || !strings.Contains(b, "/mod HidekoBot") {
 		t.Fatalf("wizard: %d", res.StatusCode)
+	}
+	// "Später" must lead out: a link to /panel would come straight back here
+	if !strings.Contains(b, `<form method="post" action="/panel/einrichtung/fertig"><input type="hidden" name="csrf"`) || strings.Contains(b, `href="/panel">Später`) {
+		t.Fatal("Später does not finish the wizard")
 	}
 	res, _ = kazu.Get(e.srv.URL + "/panel/einrichtung/status")
 	var st setupStatus
@@ -640,5 +645,48 @@ func TestUserAdmin(t *testing.T) {
 	json.NewDecoder(res.Body).Decode(&list)
 	if list.Total != 1 {
 		t.Fatalf("search: %+v", list)
+	}
+}
+
+// The test run switch: owners only, and it needs the form's CSRF token.
+func TestTestRunSwitch(t *testing.T) {
+	e := newEnv(t)
+	owner := e.client()
+	e.signIn(owner, "/auth/login", "elchi")
+	e.signIn(owner, "/auth/connect/channel", "kazu")
+	mod := e.client()
+	e.signIn(mod, "/auth/login", "mod")
+	u, _ := url.Parse(e.srv.URL)
+	sessOf := func(c *http.Client) string {
+		for _, ck := range c.Jar.Cookies(u) {
+			if ck.Name == e.app.sessName() {
+				return ck.Value
+			}
+		}
+		return ""
+	}
+	post := func(c *http.Client, form string) int {
+		req, _ := http.NewRequest("POST", e.srv.URL+"/panel/testbetrieb", strings.NewReader(form))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", e.srv.URL)
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	ctx := context.Background()
+	if code := post(mod, "csrf="+csrfFor(sessOf(mod))+"&an=1"); code != 403 || e.st.Setting(ctx, bot.QuietSetting, "") != "" {
+		t.Fatalf("a mod switched the test run on: %d", code)
+	}
+	if code := post(owner, "an=1"); code == 303 || e.st.Setting(ctx, bot.QuietSetting, "") != "" {
+		t.Fatalf("switched without csrf: %d", code)
+	}
+	if code := post(owner, "csrf="+csrfFor(sessOf(owner))+"&an=1"); code != 303 || e.st.Setting(ctx, bot.QuietSetting, "") == "" {
+		t.Fatalf("owner could not switch it on: %d", code)
+	}
+	if code := post(owner, "csrf="+csrfFor(sessOf(owner))); code != 303 || e.st.Setting(ctx, bot.QuietSetting, "") != "" {
+		t.Fatalf("owner could not switch it off: %d", code)
 	}
 }

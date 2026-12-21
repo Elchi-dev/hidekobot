@@ -40,8 +40,13 @@ HIDEKO_DEV=1 TWITCH_AUTH_BASE=http://127.0.0.1:13181 TWITCH_API_BASE=http://127.
 - `http://127.0.0.1:13181/mod?login=hidekobot` makes the bot a moderator (for the setup wizard).
 - Connect the bot account through `/verbinden` (pick HidekoBot on the fake sign-in page). It
   then sits in its own channel in test mode, where chatting earns Tokens as if live.
+- Once Kazu's channel is connected, the owners' switch "Testbetrieb" on the panel overview keeps
+  the economy running in her channel (watching, chat, follows, subs, bits, hype trains) while
+  HidekoBot writes nothing there: commands and everything it says go to its own channel. The
+  Tokens are real; there is no reset when the test run ends.
 - `http://127.0.0.1:13181/chat?als=someone&text=!tokens` writes in chat as anyone
-  (`&badges=moderator`, `&quelle=999` for a Shared Chat message); `/chat` shows the chat.
+  (`&badges=moderator`, `&quelle=999` for a Shared Chat message, `&kanal=hidekobot` to write in
+  one channel only, for the test run); `/chat` shows the chat, with the channel bot messages went to.
 - `http://127.0.0.1:13181/event?typ=channel.cheer&als=someone&bits=100` sends other events:
   `channel.follow`, `channel.subscribe&tier=1000`, `channel.subscription.gift&total=5`,
   `channel.hype_train.begin`, `stream.online`. `/live?an=1` fakes a live stream, `/lurk?als=x`

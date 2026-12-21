@@ -67,6 +67,7 @@
 .t-ok { display: flex; align-items: center; gap: var(--s-2); color: var(--mint-ink) }
 .t-ok .ico { width: 20px; height: 20px; stroke-width: 3 }
 .wiz.has-mod .spin, .wiz.has-mod .t-wait, .wiz:not(.has-mod) .t-ok { display: none }
+.wiz:not(.has-mod) .when-mod { display: none }
 
 /* step 4 */
 .done-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-3); margin: 0 }
